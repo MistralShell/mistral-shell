@@ -95,7 +95,7 @@ fn default_pins() -> Vec<PinnedApp> {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            hide_taskbar: false,
+            hide_taskbar: true,
             autostart: false,
             theme: "dark".into(),
             accent: "#3b82f6".into(),

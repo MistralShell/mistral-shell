@@ -98,3 +98,23 @@ body.ms-native .ms-window { background: var(--ms-themed-glass); }
 .ms-keys kbd { display: inline-block; padding: 2px 7px; margin-left: 4px; border-radius: 5px; border: 1px solid var(--ms-border);
   background: var(--ms-raised); font: inherit; font-size: var(--ms-text-xs); font-weight: 600; }
 .desk-list { margin: 8px 0 12px; }
+
+/* Mistral dropdown */
+.ms-dd { position: relative; }
+.ms-dd-btn { min-width: 150px; height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 0 10px; border-radius: 8px; border: 1px solid var(--ms-border); background: var(--ms-raised); color: var(--ms-text);
+  font: inherit; font-size: var(--ms-text-sm); font-weight: 600; cursor: pointer;
+  transition: background-color var(--ms-fast) var(--ms-ease), border-color var(--ms-fast) var(--ms-ease); }
+.ms-dd-btn:hover, .ms-dd.open .ms-dd-btn { background: var(--ms-raised-hover); border-color: var(--ms-accent-soft); }
+.ms-dd-btn svg { color: var(--ms-text-2); transition: transform var(--ms-fast) var(--ms-ease); }
+.ms-dd.open .ms-dd-btn svg { transform: rotate(180deg); }
+.ms-dd-list { position: absolute; z-index: 50; top: calc(100% + 6px); left: 0; min-width: 100%; padding: 5px;
+  display: flex; flex-direction: column; border-radius: 10px;
+  background: var(--ms-themed-glass); border: 1px solid rgba(255, 255, 255, .13); box-shadow: 0 12px 30px rgba(0, 0, 0, .5);
+  animation: dd-in 140ms var(--ms-ease) both; }
+.corner-cell.tr .ms-dd-list, .corner-cell.br .ms-dd-list { left: auto; right: 0; }
+.ms-dd-item { display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 6px; border: none; border-radius: 6px;
+  background: none; color: var(--ms-text); font: inherit; font-size: var(--ms-text-sm); text-align: left; white-space: nowrap; cursor: pointer; }
+.ms-dd-item:hover { background: var(--ms-accent); color: #fff; }
+.ms-dd-check { width: 14px; text-align: center; font-size: 11px; }
+@keyframes dd-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }

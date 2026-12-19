@@ -97,7 +97,8 @@ pub fn set_region(rects: Vec<crate::dock::HitRect>, pad: f64, window: tauri::Web
         .map(|r| {
             (
                 ((r.x - pad) * scale).floor() as i32,
-                ((r.y - pad) * scale).floor() as i32,
+                // The very top pixel row of a transparent window can show a light line.
+                (((r.y - pad) * scale).floor() as i32).max(1),
                 ((r.x + r.w + pad) * scale).ceil() as i32,
                 ((r.y + r.h + pad) * scale).ceil() as i32,
             )

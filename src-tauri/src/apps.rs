@@ -21,8 +21,62 @@ static ICONS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::
 /// Names that are not real apps (uninstallers, readmes, web links…).
 const SKIP: &[&str] = &[
     "uninstall", "odinstal", "readme", "read me", "help", "pomoc", "documentation", "dokumentacja",
-    "website", "license", "licencja", "release notes", "changelog", "manual", "faq",
+    "website", "license", "licencja", "release notes", "changelog", "manual", "faq", "module docs",
+    "report a problem", "bug report", "crash report", "command prompt", "install additional",
+    "immersive control panel", "debuggable package", "about java", "configure java", "check for updates",
+    "desktop overlay host", "developer powershell", "developer command prompt", "git cmd", "(x86)",
+    "powershell ise", "math input panel", "steps recorder", "fax and scan", "wsl settings", "internet explorer",
 ];
+
+/// Exact names that are not apps.
+const SKIP_EXACT: &[&str] = &["computer", "run", "uruchom", "ten komputer", "this pc"];
+
+/// Start menu folders full of system / admin tools, not apps.
+const SKIP_FOLDERS: &[&str] = &[
+    "administrative tools", "windows tools", "narzędzia administracyjne", "narzędzia systemu windows",
+    "accessibility", "ułatwienia dostępu", "windows kits", "startup", "autostart", "maintenance", "konserwacja",
+];
+
+/// Programs that are consoles, script hosts or helpers, not apps you "open".
+const SKIP_EXES: &[&str] = &[
+    "cmd.exe", "hh.exe", "msiexec.exe", "python.exe", "pythonw.exe", "py.exe", "node.exe", "java.exe",
+    "javaw.exe", "control.exe", "nvm.exe", "wscript.exe", "cscript.exe", "rundll32.exe", "unins000.exe",
+];
+
+/// Where a .lnk points to ("" for special shortcuts such as Office or Store apps).
+fn link_target(path: &str) -> String {
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    unsafe {
+        let Ok(link) = CoCreateInstance::<_, IShellLinkW>(&ShellLink, None, CLSCTX_INPROC_SERVER) else { return String::new() };
+        let Ok(pf) = link.cast::<IPersistFile>() else { return String::new() };
+        if pf.Load(&HSTRING::from(path), STGM_READ).is_err() {
+            return String::new();
+        }
+        let mut buf = [0u16; 1024];
+        if link.GetPath(&mut buf, std::ptr::null_mut(), 0).is_err() {
+            return String::new();
+        }
+        let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
+        String::from_utf16_lossy(&buf[..n])
+    }
+}
+
+/// Is this shortcut a real app? (existing .exe, not a console/helper/document)
+fn is_app(lnk: &str) -> bool {
+    let target = link_target(lnk);
+    if target.is_empty() {
+        return true; // Office, Store apps…: the shell knows how to start them
+    }
+    let t = Path::new(&target);
+    let ext = t.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if ext != "exe" {
+        return false; // web pages, help files, documents
+    }
+    let exe = t.file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+    !SKIP_EXES.contains(&exe.as_str()) && t.exists()
+}
 
 fn start_menu_dirs() -> Vec<PathBuf> {
     let mut v = Vec::new();
@@ -39,6 +93,10 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<AppEntry>, depth: u32) {
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {
+            let dir_name = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if SKIP_FOLDERS.contains(&dir_name.as_str()) {
+                continue;
+            }
             if depth < 3 {
                 walk(&p, root, out, depth + 1);
             }
@@ -49,7 +107,7 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<AppEntry>, depth: u32) {
         }
         let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let low = name.to_lowercase();
-        if name.is_empty() || SKIP.iter().any(|s| low.contains(s)) {
+        if name.is_empty() || SKIP.iter().any(|s| low.contains(s)) || SKIP_EXACT.contains(&low.as_str()) || !is_app(&p.to_string_lossy()) {
             continue;
         }
         let folder = p
@@ -63,6 +121,9 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<AppEntry>, depth: u32) {
 }
 
 pub fn scan() -> Vec<AppEntry> {
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
+    }
     let mut all = Vec::new();
     for root in start_menu_dirs() {
         walk(&root, &root, &mut all, 0);
@@ -168,3 +229,4 @@ pub async fn app_open(target: String, app: tauri::AppHandle) {
     crate::winapi::launch(&target);
     crate::launcher::hide_all(&app);
 }
+

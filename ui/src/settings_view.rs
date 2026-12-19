@@ -568,15 +568,12 @@ const CORNER_ACTIONS: &[(&str, &str)] = &[
 
 #[component]
 fn CornerSelect(settings: RwSignal<SettingsData>, key: &'static str) -> impl IntoView {
-    let current = move || {
+    let current = Signal::derive(move || {
         let s = settings.get();
         match key { "corner_tl" => s.corner_tl, "corner_tr" => s.corner_tr, "corner_bl" => s.corner_bl, _ => s.corner_br }
-    };
-    view! {
-        <select class="ms-select" prop:value=current on:change=move |e| opt(settings, key, json!(event_target_value(&e)))>
-            {CORNER_ACTIONS.iter().map(|(v, k)| view! { <option value=*v selected=move || current() == *v>{t(k)}</option> }).collect_view()}
-        </select>
-    }
+    });
+    let options: Vec<(&'static str, &'static str)> = CORNER_ACTIONS.iter().map(|(v, k)| (*v, t(k))).collect();
+    view! { <crate::components::Select value=current options on_change=move |v: String| opt(settings, key, json!(v)) /> }
 }
 
 #[component]

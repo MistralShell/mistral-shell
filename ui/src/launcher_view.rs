@@ -37,11 +37,7 @@ fn preview_apps() -> Vec<AppEntry> {
      "Audacity", "Figma", "Krita", "Notion", "Postman", "Slack", "Teams", "WinRAR", "7-Zip", "Brave",
      "Firefox", "Git Bash", "LM Studio", "Obsidian", "Outlook", "Photos", "PowerShell", "Python", "Rust", "Telegram"]
         .iter()
-        .map(|n| AppEntry {
-            path: n.to_string(),
-            name: n.to_string(),
-            folder: if ["Word", "Excel", "Outlook", "Teams"].contains(n) { "Microsoft Office".into() } else { String::new() },
-        })
+        .map(|n| AppEntry { path: n.to_string(), name: n.to_string(), folder: String::new() })
         .collect()
 }
 
@@ -78,42 +74,6 @@ fn AppIcon(path: String, name: String) -> impl IntoView {
             None => view! { <div class="lp-letter">{letter.clone()}</div> }.into_any(),
         }}
     }
-}
-
-/// A Launchpad tile: one app, or a folder of apps (a Start menu folder with 2+ apps).
-#[derive(Clone, PartialEq)]
-enum Tile {
-    App(AppEntry),
-    Folder(String, Vec<AppEntry>),
-}
-
-impl Tile {
-    fn name(&self) -> &str {
-        match self {
-            Tile::App(a) => &a.name,
-            Tile::Folder(n, _) => n,
-        }
-    }
-}
-
-fn group(apps: &[AppEntry]) -> Vec<Tile> {
-    let mut folders: Vec<(String, Vec<AppEntry>)> = Vec::new();
-    for a in apps.iter().filter(|a| !a.folder.is_empty()) {
-        match folders.iter_mut().find(|f| f.0.eq_ignore_ascii_case(&a.folder)) {
-            Some(f) => f.1.push(a.clone()),
-            None => folders.push((a.folder.clone(), vec![a.clone()])),
-        }
-    }
-    let mut tiles: Vec<Tile> = Vec::new();
-    for a in apps {
-        let in_folder = !a.folder.is_empty() && folders.iter().any(|f| f.0.eq_ignore_ascii_case(&a.folder) && f.1.len() >= 2);
-        if !in_folder {
-            tiles.push(Tile::App(a.clone()));
-        }
-    }
-    tiles.extend(folders.into_iter().filter(|f| f.1.len() >= 2).map(|(n, v)| Tile::Folder(n, v)));
-    tiles.sort_by_key(|t| t.name().to_lowercase());
-    tiles
 }
 
 /// Search score (lower = better), None = no match.
@@ -205,12 +165,8 @@ pub fn Launchpad() -> impl IntoView {
         let q = query.get();
         if q.trim().is_empty() { apps.get() } else { search(&apps.get(), &q) }
     });
-    let tiles = Memo::new(move |_| {
-        if query.get().trim().is_empty() { group(&apps.get()) } else { filtered.get().into_iter().map(Tile::App).collect() }
-    });
-    let folder = RwSignal::new(None::<(String, Vec<AppEntry>)>);
     let pages = move || {
-        let n = tiles.get().len();
+        let n = filtered.get().len();
         n.div_ceil(per_page()).max(1)
     };
     let go = move |d: i32| {
@@ -218,7 +174,6 @@ pub fn Launchpad() -> impl IntoView {
         page.set(p);
     };
     let on_key = move |e: ev::KeyboardEvent| match e.key().as_str() {
-        "Escape" if folder.get_untracked().is_some() => folder.set(None),
         "Escape" => {
             if query.get_untracked().is_empty() { close() } else { query.set(String::new()); page.set(0); }
         }
@@ -244,16 +199,9 @@ pub fn Launchpad() -> impl IntoView {
         go(if d > 0.0 { 1 } else { -1 });
     };
     let on_bg = move |e: ev::MouseEvent| {
-        if folder.get_untracked().is_some() {
-            let target = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok());
-            if target.is_some_and(|el| el.closest(".lp-folder-panel").ok().flatten().is_none()) {
-                folder.set(None);
-            }
-            return;
-        }
         // Clicking empty space closes (like macOS).
         let target = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok());
-        if target.is_some_and(|el| el.closest(".lp-tile, .lp-search, .lp-dots, .lp-winstart, .lp-folder-panel").ok().flatten().is_none()) {
+        if target.is_some_and(|el| el.closest(".lp-tile, .lp-search, .lp-dots, .lp-winstart").ok().flatten().is_none()) {
             close();
         }
     };
@@ -268,36 +216,21 @@ pub fn Launchpad() -> impl IntoView {
             <div class="lp-viewport">
                 <div class="lp-track" style=move || format!("transform: translateX({}%)", -(page.get() as f64) * 100.0)>
                     {move || {
-                        let list = tiles.get();
+                        let list = filtered.get();
                         let per = per_page();
                         let c = cols();
                         let r = rows();
-                        let chunks: Vec<Vec<Tile>> = if list.is_empty() { vec![vec![]] } else { list.chunks(per).map(|c| c.to_vec()).collect() };
+                        let chunks: Vec<Vec<AppEntry>> = if list.is_empty() { vec![vec![]] } else { list.chunks(per).map(|c| c.to_vec()).collect() };
                         chunks.into_iter().map(|chunk| view! {
                             <div class="lp-page" style=format!("grid-template-columns: repeat({c}, 112px); grid-template-rows: repeat({r}, 112px)")>
-                                {chunk.into_iter().enumerate().map(|(i, tile)| {
-                                    let delay = format!("--d:{}ms", (i as u32 * 8).min(240));
-                                    match tile {
-                                        Tile::App(a) => {
-                                            let a2 = a.clone();
-                                            view! {
-                                                <div class="lp-tile" style=delay on:click=move |_| launch(&a2) title=a.name.clone()>
-                                                    <div class="lp-icon"><AppIcon path=a.path.clone() name=a.name.clone() /></div>
-                                                    <span class="lp-name">{a.name.clone()}</span>
-                                                </div>
-                                            }.into_any()
-                                        }
-                                        Tile::Folder(name, list) => {
-                                            let (n2, l2) = (name.clone(), list.clone());
-                                            view! {
-                                                <div class="lp-tile" style=delay title=name.clone() on:click=move |e: ev::MouseEvent| { e.stop_propagation(); folder.set(Some((n2.clone(), l2.clone()))) }>
-                                                    <div class="lp-icon lp-folder-icon">
-                                                        {list.iter().take(4).map(|a| view! { <div class="lp-mini"><AppIcon path=a.path.clone() name=a.name.clone() /></div> }).collect_view()}
-                                                    </div>
-                                                    <span class="lp-name">{name.clone()}</span>
-                                                </div>
-                                            }.into_any()
-                                        }
+                                {chunk.into_iter().enumerate().map(|(i, a)| {
+                                    let a2 = a.clone();
+                                    view! {
+                                        <div class="lp-tile" style=format!("--d:{}ms", (i as u32 * 8).min(240))
+                                            on:click=move |_| launch(&a2) title=a.name.clone()>
+                                            <div class="lp-icon"><AppIcon path=a.path.clone() name=a.name.clone() /></div>
+                                            <span class="lp-name">{a.name.clone()}</span>
+                                        </div>
                                     }
                                 }).collect_view()}
                             </div>
@@ -310,24 +243,6 @@ pub fn Launchpad() -> impl IntoView {
                     <button class="lp-dot" class:on=move || page.get() == i on:click=move |_| page.set(i)></button>
                 }).collect_view()}
             </div>
-            {move || folder.get().map(|(name, list)| view! {
-                <div class="lp-folder-back">
-                    <div class="lp-folder-panel">
-                        <div class="lp-folder-name">{name}</div>
-                        <div class="lp-folder-grid">
-                            {list.into_iter().map(|a| {
-                                let a2 = a.clone();
-                                view! {
-                                    <div class="lp-tile lp-in-folder" on:click=move |_| { folder.set(None); launch(&a2) } title=a.name.clone()>
-                                        <div class="lp-icon"><AppIcon path=a.path.clone() name=a.name.clone() /></div>
-                                        <span class="lp-name">{a.name.clone()}</span>
-                                    </div>
-                                }
-                            }).collect_view()}
-                        </div>
-                    </div>
-                </div>
-            })}
             <button class="lp-winstart" on:click=move |_| { call("windows_start", json!({})); close(); }>
                 {t("lp.winstart")}
             </button>

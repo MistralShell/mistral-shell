@@ -93,6 +93,10 @@ pub fn Desk() -> impl IntoView {
     }
 
     // Only the cards are part of the window (click-through elsewhere).
+    let last_rects = StoredValue::new(String::new());
+    let drag = StoredValue::new(None::<(String, f64, f64, f64, f64)>); // id, start mouse, start pos
+
+
     let report = move || {
         if !tauri::is_tauri() {
             return;
@@ -108,11 +112,19 @@ pub fn Desk() -> impl IntoView {
                     }
                 }
             }
+            // Only tell the backend when something moved or grew.
+            let key = serde_json::to_string(&rects).unwrap_or_default();
+            if key == last_rects.get_value() {
+                return;
+            }
+            last_rects.set_value(key);
             spawn_local(async move {
                 let _ = invoke::<()>("set_region", json!({ "rects": rects, "pad": 14.0 })).await;
             });
         });
     };
+    // Cards change size when data arrives (weather, to-dos…): keep the shape in sync.
+    let _keep = set_interval_with_handle(move || if drag.get_value().is_none() { report() }, Duration::from_millis(500));
     Effect::new(move |_| {
         list.track();
         report();
@@ -129,7 +141,6 @@ pub fn Desk() -> impl IntoView {
     };
 
     // ----- dragging cards by their header -----
-    let drag = StoredValue::new(None::<(String, f64, f64, f64, f64)>); // id, start mouse, start pos
     let _ = window_event_listener(ev::pointermove, move |e: ev::PointerEvent| {
         let Some((id, mx, my, x0, y0)) = drag.get_value() else { return };
         let (w, h) = web_sys::window()
@@ -172,6 +183,8 @@ pub fn Desk() -> impl IntoView {
                         if let Some(t) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) {
                             let _ = t.set_pointer_capture(e.pointer_id());
                         }
+                        last_rects.set_value(String::new()); // force a fresh shape after the drag
+                        last_rects.set_value(String::new());
                         if tauri::is_tauri() {
                             let win = web_sys::window().unwrap();
                             let iw = win.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
