@@ -201,20 +201,23 @@ pub fn icon_png(exe: &str, size: u32) -> Option<Vec<u8>> {
         }
         let rgba = hicon_rgba(hicon, size);
         DestroyIcon(hicon);
-        let rgba = rgba?;
-        let mut out = Vec::new();
-        {
-            let mut enc = png::Encoder::new(&mut out, size, size);
-            enc.set_color(png::ColorType::Rgba);
-            enc.set_depth(png::BitDepth::Eight);
-            let mut writer = enc.write_header().ok()?;
-            writer.write_image_data(&rgba).ok()?;
-        }
-        Some(out)
+        rgba_png(&rgba?, size)
     }
 }
 
-unsafe fn hicon_rgba(hicon: HICON, size: u32) -> Option<Vec<u8>> {
+pub fn rgba_png(rgba: &[u8], size: u32) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, size, size);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut writer = enc.write_header().ok()?;
+        writer.write_image_data(rgba).ok()?;
+    }
+    Some(out)
+}
+
+pub unsafe fn hicon_rgba(hicon: HICON, size: u32) -> Option<Vec<u8>> {
     let mut info: ICONINFO = std::mem::zeroed();
     if GetIconInfo(hicon, &mut info) == 0 {
         return None;

@@ -1,10 +1,12 @@
 //! Mistral Shell UI. One WebAssembly app; every window shows its own part
 //! depending on the window label (settings, dock, bar, ...).
 
+mod calc;
 mod calendar_view;
 mod components;
 mod dock_view;
 mod i18n;
+mod launcher_view;
 mod icons;
 mod model;
 mod settings_view;
@@ -39,7 +41,16 @@ fn App() -> impl IntoView {
             follow_theme();
             view! { <calendar_view::CalendarFlyout /> }.into_any()
         }
-        // Next stages add: "bar", "launchpad", "flyout", "widgets"...
+        "launchpad" => {
+            theme::body_class("ms-launchpad");
+            follow_theme();
+            view! { <launcher_view::Launchpad /> }.into_any()
+        }
+        "spotlight" => {
+            theme::body_class("ms-spotlight");
+            follow_theme();
+            view! { <launcher_view::Spotlight /> }.into_any()
+        }
         _ => view! { <settings_view::SettingsWindow /> }.into_any(),
     }
 }

@@ -112,6 +112,13 @@ pub fn t(key: &str) -> &'static str {
         "widgets.add_btn" => "Add", "Dodaj";
         "widgets.reset" => "Reset Dock layout", "Przywróć domyślny układ Docka";
         "widgets.sep" => "Separator", "Separator";
+        "lp.search" => "Search", "Szukaj";
+        "lp.winstart" => "Windows Start menu", "Menu Start Windows";
+        "sp.placeholder" => "Search apps, calculate, convert…", "Szukaj apek, licz, przeliczaj…";
+        "sp.calc" => "Result", "Wynik";
+        "sp.copy" => "Enter copies", "Enter kopiuje";
+        "sp.app" => "App", "Aplikacja";
+        "sp.web" => "Search the web", "Szukaj w internecie";
         "themes.details" => "Details", "Szczegóły";
         "themes.animate" => "Moving glows", "Ruchome poświaty";
         "themes.animate.hint" => "Colours drift slowly and smoothly.", "Kolory powoli i płynnie się przesuwają.";

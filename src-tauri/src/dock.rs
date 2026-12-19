@@ -141,8 +141,13 @@ pub fn dock_close(id: String) {
 }
 
 #[tauri::command]
-pub fn dock_start() {
+pub fn windows_start() {
     winapi::press_win_key();
+}
+
+#[tauri::command]
+pub fn dock_start(app: AppHandle) {
+    crate::launcher::toggle(&app, "launchpad");
 }
 
 #[tauri::command]

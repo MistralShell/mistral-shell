@@ -1,9 +1,11 @@
 // Mistral Shell: a smooth, macOS-inspired shell for Windows 10 and 11.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod apps;
 mod commands;
 mod dock;
 mod flyout;
+mod launcher;
 mod layout;
 mod media;
 mod paths;
@@ -72,10 +74,16 @@ fn main() {
         ))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_shortcuts([PANIC_SHORTCUT])
+                .with_shortcuts([PANIC_SHORTCUT, launcher::SPOTLIGHT_SHORTCUT])
                 .expect("valid shortcut")
-                .with_handler(|app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
+                .with_handler(|app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    use tauri_plugin_global_shortcut::{Code, Modifiers};
+                    if shortcut.matches(Modifiers::ALT, Code::Space) {
+                        launcher::toggle(app, "spotlight");
+                    } else {
                         panic_restore(app);
                     }
                 })
@@ -92,12 +100,19 @@ fn main() {
             commands::set_dock,
             commands::open_settings_page,
             commands::log_ui,
+            apps::apps_list,
+            apps::app_icon,
+            apps::app_open,
+            launcher::launcher_toggle,
+            launcher::launcher_hide,
+            launcher::spotlight_resize,
             dock::dock_state,
             dock::dock_icon,
             dock::dock_activate,
             dock::dock_launch,
             dock::dock_close,
             dock::dock_start,
+            dock::windows_start,
             dock::dock_pin,
             dock::dock_hit_rects,
             layout::layout_move,
@@ -127,6 +142,7 @@ fn main() {
             dock::start_threads(app.handle().clone());
             stats::start(app.handle().clone());
             media::start(app.handle().clone());
+            apps::warm_up();
             if !launched_by_autostart || !existed {
                 shell_windows::open_settings(app.handle());
             }
