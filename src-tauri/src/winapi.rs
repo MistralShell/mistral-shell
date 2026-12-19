@@ -330,6 +330,10 @@ pub fn is_fullscreen(hwnd: isize) -> bool {
         if ["Progman", "WorkerW", "Shell_TrayWnd"].contains(&class.as_str()) {
             return false;
         }
+        // A normal maximized window is not a full-screen game/video.
+        if windows_sys::Win32::UI::WindowsAndMessaging::IsZoomed(h) != 0 {
+            return false;
+        }
         let mut r: RECT = std::mem::zeroed();
         if windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(h, &mut r) == 0 {
             return false;
