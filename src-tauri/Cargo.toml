@@ -38,6 +38,7 @@ windows-sys = { version = "0.59", features = [
   "Win32_NetworkManagement_Ndis",
   "Win32_Networking_WinSock",
   "Win32_Devices_Display",
+  "Win32_System_Shutdown",
 ] }
 windows = { version = "0.61", features = [
   "Media_Control",

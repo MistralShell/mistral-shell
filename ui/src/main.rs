@@ -1,10 +1,12 @@
 //! Mistral Shell UI. One WebAssembly app; every window shows its own part
 //! depending on the window label (settings, dock, bar, ...).
 
+mod bar_view;
 mod calc;
 mod calendar_view;
 mod components;
 mod control_view;
+mod desk_view;
 mod dock_view;
 mod i18n;
 mod launcher_view;
@@ -42,6 +44,14 @@ fn App() -> impl IntoView {
             follow_theme();
             view! { <FlyoutRoot start=label.clone() /> }.into_any()
         }
+        "bar" => {
+            theme::body_class("ms-bar");
+            view! { <bar_view::Bar /> }.into_any()
+        }
+        "desk" => {
+            theme::body_class("ms-desk");
+            view! { <desk_view::Desk /> }.into_any()
+        }
         "launchpad" => {
             theme::body_class("ms-launchpad");
             follow_theme();
@@ -69,6 +79,12 @@ fn FlyoutRoot(start: String) -> impl IntoView {
             }
         });
         tauri::listen("flyout-kind", move |k: String| kind.set(k));
+        // Opened from the top bar: panels hang from the top.
+        tauri::listen("flyout-top", |top: bool| {
+            if let Some(b) = web_sys::window().and_then(|w| w.document()).and_then(|d| d.body()) {
+                let _ = if top { b.class_list().add_1("fly-top") } else { b.class_list().remove_1("fly-top") };
+            }
+        });
     }
     view! {
         {move || match kind.get().as_str() {

@@ -15,7 +15,7 @@ static CURRENT: LazyLock<Mutex<String>> = LazyLock::new(Default::default);
 /// Open (or close, if it is already open) a panel. `anchor_x` = CSS px in the dock window
 /// where the panel's right edge should line up.
 #[tauri::command]
-pub async fn toggle_flyout(kind: String, anchor_x: f64, app: AppHandle) {
+pub async fn toggle_flyout(kind: String, anchor_x: f64, top: Option<bool>, app: AppHandle) {
     if let Some(w) = app.get_webview_window("flyout") {
         if w.is_visible().unwrap_or(false) && *CURRENT.lock().unwrap() == kind {
             let _ = w.hide();
@@ -45,13 +45,28 @@ pub async fn toggle_flyout(kind: String, anchor_x: f64, app: AppHandle) {
         }
     };
 
-    // Position: above the dock, right edge at the anchor.
-    if let (Some(dock), Ok(Some(mon))) = (app.get_webview_window("dock"), w.primary_monitor()) {
+    let h = if kind == "control" { 410.0 } else { FLYOUT_H };
+    if top == Some(true) {
+        // Below the menu bar, right edge at the anchor.
+        if let Ok(Some(mon)) = w.primary_monitor() {
+            let scale = mon.scale_factor();
+            let width = (FLYOUT_W * scale) as i32;
+            let height = (h * scale) as i32;
+            let mon_left = mon.position().x;
+            let mon_right = mon_left + mon.size().width as i32;
+            let right = mon_left + (anchor_x * scale) as i32;
+            let left = (right - width).clamp(mon_left + 8, mon_right - width - 8);
+            let y = mon.position().y + ((crate::bar::BAR_H + 4.0) * scale) as i32;
+            let _ = w.set_size(PhysicalSize::new(width as u32, height as u32));
+            let _ = w.set_position(PhysicalPosition::new(left, y));
+        }
+        let _ = w.emit_to("flyout", "flyout-top", true);
+    } else if let (Some(dock), Ok(Some(mon))) = (app.get_webview_window("dock"), w.primary_monitor()) {
+        let _ = w.emit_to("flyout", "flyout-top", false);
         let scale = mon.scale_factor();
         let dpos = dock.inner_position().unwrap_or(PhysicalPosition::new(0, 0));
         let dsize = dock.inner_size().unwrap_or(PhysicalSize::new(0, 0));
         let width = (FLYOUT_W * scale) as i32;
-        let h = if kind == "control" { 410.0 } else { FLYOUT_H };
         let height = (h * scale) as i32;
         let mon_left = mon.position().x;
         let mon_right = mon_left + mon.size().width as i32;

@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod apps;
+mod bar;
 mod commands;
 mod controls;
 mod dock;
@@ -9,6 +10,7 @@ mod flyout;
 mod launcher;
 mod layout;
 mod media;
+mod options;
 mod paths;
 mod settings;
 mod shell_windows;
@@ -16,6 +18,7 @@ mod stats;
 mod system;
 mod taskbar;
 mod tray;
+mod watch;
 mod winapi;
 
 use settings::Settings;
@@ -101,6 +104,10 @@ fn main() {
             commands::set_dock,
             commands::open_settings_page,
             commands::log_ui,
+            options::set_option,
+            bar::set_region,
+            bar::desk_save,
+            bar::power,
             controls::cc_state,
             controls::cc_set_volume,
             controls::cc_set_mute,
@@ -150,6 +157,13 @@ fn main() {
             stats::start(app.handle().clone());
             media::start(app.handle().clone());
             apps::warm_up();
+            watch::start(app.handle().clone());
+            if settings.bar_enabled {
+                bar::open_bar(app.handle());
+            }
+            if settings.desk_enabled {
+                bar::open_desk(app.handle());
+            }
             if !launched_by_autostart || !existed {
                 shell_windows::open_settings(app.handle());
             }

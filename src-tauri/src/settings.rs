@@ -26,6 +26,21 @@ pub struct Settings {
     pub theme_id: String,
     /// Themes the user made.
     pub custom_themes: Vec<Theme>,
+    /// macOS-style menu bar at the top of the screen.
+    pub bar_enabled: bool,
+    /// Keep maximized windows below the bar.
+    pub bar_reserve: bool,
+    /// Hot corner actions: none, taskview, desktop, launchpad, spotlight, control, lock.
+    pub corner_tl: String,
+    pub corner_tr: String,
+    pub corner_bl: String,
+    pub corner_br: String,
+    /// Hide the dock and bar while a full-screen app (game, video) is in front.
+    pub game_mode: bool,
+    /// Widgets on the desktop.
+    pub desk_enabled: bool,
+    /// Desktop widgets: { id, kind, x, y, ...own data }
+    pub desk_widgets: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -88,6 +103,15 @@ impl Default for Settings {
             layout: Vec::new(),
             theme_id: "aurora".into(),
             custom_themes: Vec::new(),
+            bar_enabled: false,
+            bar_reserve: true,
+            corner_tl: "none".into(),
+            corner_tr: "none".into(),
+            corner_bl: "none".into(),
+            corner_br: "none".into(),
+            game_mode: true,
+            desk_enabled: false,
+            desk_widgets: Vec::new(),
         }
     }
 }

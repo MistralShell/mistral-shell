@@ -255,17 +255,24 @@ pub unsafe fn hicon_rgba(hicon: HICON, size: u32) -> Option<Vec<u8>> {
 
 /// Reserve space at the bottom of the screen for the dock, so maximized
 /// windows stop above it (like the real taskbar does).
-pub fn appbar_reserve(hwnd: isize, monitor: RECT, height: i32) {
+pub fn appbar_reserve(hwnd: isize, monitor: RECT, height: i32, top: bool) {
     unsafe {
         let mut abd: APPBARDATA = std::mem::zeroed();
         abd.cbSize = std::mem::size_of::<APPBARDATA>() as u32;
         abd.hWnd = hwnd as HWND;
         abd.uCallbackMessage = 0x8000 + 77; // WM_APP + 77, unused for now
         SHAppBarMessage(ABM_NEW, &mut abd);
-        abd.uEdge = ABE_BOTTOM;
-        abd.rc = RECT { left: monitor.left, top: monitor.bottom - height, right: monitor.right, bottom: monitor.bottom };
-        SHAppBarMessage(ABM_QUERYPOS, &mut abd);
-        abd.rc.top = abd.rc.bottom - height;
+        if top {
+            abd.uEdge = windows_sys::Win32::UI::Shell::ABE_TOP;
+            abd.rc = RECT { left: monitor.left, top: monitor.top, right: monitor.right, bottom: monitor.top + height };
+            SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+            abd.rc.bottom = abd.rc.top + height;
+        } else {
+            abd.uEdge = ABE_BOTTOM;
+            abd.rc = RECT { left: monitor.left, top: monitor.bottom - height, right: monitor.right, bottom: monitor.bottom };
+            SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+            abd.rc.top = abd.rc.bottom - height;
+        }
         SHAppBarMessage(ABM_SETPOS, &mut abd);
     }
 }
@@ -300,4 +307,68 @@ pub fn cursor_pos() -> (i32, i32) {
     let mut p = POINT { x: 0, y: 0 };
     unsafe { GetCursorPos(&mut p) };
     (p.x, p.y)
+}
+
+/// The window in front: (hwnd, exe path, class name).
+pub fn foreground_info() -> Option<(isize, String, String)> {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_null() {
+            return None;
+        }
+        let exe = window_exe(h).map(|(_, e)| e).unwrap_or_default();
+        Some((h as isize, exe, class_name(h)))
+    }
+}
+
+/// Is this window covering its whole monitor (game, video, presentation)?
+pub fn is_fullscreen(hwnd: isize) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    unsafe {
+        let h = hwnd as HWND;
+        let class = class_name(h);
+        if ["Progman", "WorkerW", "Shell_TrayWnd"].contains(&class.as_str()) {
+            return false;
+        }
+        let mut r: RECT = std::mem::zeroed();
+        if windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(h, &mut r) == 0 {
+            return false;
+        }
+        let mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(mon, &mut mi) == 0 {
+            return false;
+        }
+        let m = mi.rcMonitor;
+        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+    }
+}
+
+/// Press a key combination, e.g. [VK_LWIN, VK_TAB].
+pub fn press_keys(keys: &[u8]) {
+    unsafe {
+        for &k in keys {
+            keybd_event(k, 0, 0, 0);
+        }
+        for &k in keys.iter().rev() {
+            keybd_event(k, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
+}
+
+pub fn left_button_down() -> bool {
+    unsafe { (windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x01) as u16 & 0x8000) != 0 }
+}
+
+pub fn lock() {
+    unsafe {
+        windows_sys::Win32::System::Shutdown::LockWorkStation();
+    }
+}
+
+/// Primary screen size in physical pixels.
+pub fn screen_size() -> (i32, i32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+    unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
 }

@@ -7,6 +7,7 @@ use crate::tauri::{self, invoke};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Deserialize;
+use wasm_bindgen::JsCast;
 use serde_json::json;
 
 pub use crate::model::SettingsData;
@@ -26,11 +27,11 @@ pub struct SystemInfo {
 const NAV: &[(&str, &str, bool)] = &[
     ("general", "nav.general", true),
     ("dock", "nav.dock", true),
-    ("bar", "nav.bar", false),
-    ("launchpad", "nav.launchpad", false),
+    ("bar", "nav.bar", true),
+    ("launchpad", "nav.launchpad", true),
     ("widgets", "nav.widgets", true),
-    ("music", "nav.music", false),
-    ("windows", "nav.windows", false),
+    ("music", "nav.music", true),
+    ("windows", "nav.windows", true),
     ("themes", "nav.themes", true),
     ("about", "nav.about", true),
 ];
@@ -45,6 +46,19 @@ fn change(settings: RwSignal<SettingsData>, cmd: &'static str, args: serde_json:
     spawn_local(async move {
         if let Ok(s) = invoke::<SettingsData>(cmd, args).await {
             settings.set(s);
+        }
+    });
+}
+
+/// Change one simple option (see set_option in the backend).
+fn opt(settings: RwSignal<SettingsData>, key: &'static str, value: serde_json::Value) {
+    let v2 = value.clone();
+    change(settings, "set_option", json!({ "key": key, "value": value }), move |s| {
+        if let Ok(mut j) = serde_json::to_value(&*s) {
+            j[key] = v2;
+            if let Ok(n) = serde_json::from_value(j) {
+                *s = n;
+            }
         }
     });
 }
@@ -116,6 +130,10 @@ pub fn SettingsWindow() -> impl IntoView {
                         "themes" => view! { <ThemesPage settings editing /> }.into_any(),
                         "widgets" => view! { <WidgetsPage settings /> }.into_any(),
                         "about" => view! { <AboutPage sys /> }.into_any(),
+                        "bar" => view! { <BarPage settings /> }.into_any(),
+                        "windows" => view! { <WindowsPage settings /> }.into_any(),
+                        "launchpad" => view! { <LaunchpadPage /> }.into_any(),
+                        "music" => view! { <MusicPage settings /> }.into_any(),
                         other => view! { <SoonPage id=other /> }.into_any(),
                     }}
                 </main>
@@ -402,6 +420,50 @@ fn WidgetsPage(settings: RwSignal<SettingsData>) -> impl IntoView {
                 {t("widgets.reset")}
             </button>
         </div>
+        <Card title=t("desk.title")>
+            <Row label=t("desk.enabled") hint=t("desk.enabled.hint")>
+                <Toggle value=Signal::derive(move || settings.get().desk_enabled) on_change=move |v: bool| {
+                    // First time: start with a few useful widgets.
+                    if v && settings.get_untracked().desk_widgets.is_empty() {
+                        let l: Vec<_> = ["clock", "weather", "todo"].iter().enumerate().map(|(i, k)| crate::desk_view::new_widget(k, i)).collect();
+                        opt(settings, "desk_widgets", json!(l));
+                    }
+                    opt(settings, "desk_enabled", json!(v));
+                } />
+            </Row>
+            <div class="wl-list desk-list">
+                {move || settings.get().desk_widgets.into_iter().enumerate().map(|(i, w)| {
+                    let kind = w.get("kind").and_then(|k| k.as_str()).unwrap_or("").to_string();
+                    let name = crate::desk_view::DESK_KINDS.iter().find(|k| k.0 == kind).map(|k| t(k.1)).unwrap_or("?");
+                    view! {
+                        <div class="wl-item">
+                            <span>{name}</span>
+                            <button class="fly-iconbtn" on:click=move |_| {
+                                let mut l = settings.get_untracked().desk_widgets;
+                                if i < l.len() { l.remove(i); }
+                                opt(settings, "desk_widgets", json!(l));
+                            }>
+                                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+                            </button>
+                        </div>
+                    }
+                }).collect_view()}
+            </div>
+            <div class="wg-grid desk-grid">
+                {crate::desk_view::DESK_KINDS.iter().map(|(kind, name, icon)| view! {
+                    <div class="wg-card">
+                        <div class="wg-icon">{*icon}</div>
+                        <div class="wg-text"><b>{t(name)}</b></div>
+                        <button class="ms-btn" on:click=move |_| {
+                            let mut l = settings.get_untracked().desk_widgets;
+                            let n = l.len();
+                            l.push(crate::desk_view::new_widget(kind, n));
+                            opt(settings, "desk_widgets", json!(l));
+                        }>{t("widgets.add_btn")}</button>
+                    </div>
+                }).collect_view()}
+            </div>
+        </Card>
     }
 }
 
@@ -421,6 +483,168 @@ fn AboutPage(sys: RwSignal<SystemInfo>) -> impl IntoView {
             <Row label=t("version")><span class="ms-chip">{move || sys.get().version}</span></Row>
             <Row label=t("license")><span class="ms-chip">"MIT"</span></Row>
             <Row label=t("source")><span class="ms-link">"github.com/MistralShell/mistral-shell"</span></Row>
+            <UpdateRow sys />
+        </Card>
+    }
+}
+
+#[component]
+fn UpdateRow(sys: RwSignal<SystemInfo>) -> impl IntoView {
+    // None = not checked, Some(None) = up to date / unknown, Some(Some(v)) = newer version
+    let state = RwSignal::new(None::<Option<(String, String)>>);
+    let checking = RwSignal::new(false);
+    let check = move |_| {
+        checking.set(true);
+        spawn_local(async move {
+            let res = async {
+                let win = web_sys::window()?;
+                let resp: web_sys::Response = wasm_bindgen_futures::JsFuture::from(
+                    win.fetch_with_str("https://api.github.com/repos/MistralShell/mistral-shell/releases/latest")).await.ok()?.dyn_into().ok()?;
+                if !resp.ok() { return None; }
+                let js = wasm_bindgen_futures::JsFuture::from(resp.json().ok()?).await.ok()?;
+                let v: serde_json::Value = serde_wasm_bindgen::from_value(js).ok()?;
+                let tag = v.get("tag_name")?.as_str()?.trim_start_matches('v').to_string();
+                let url = v.get("html_url")?.as_str()?.to_string();
+                Some((tag, url))
+            }.await;
+            let current = sys.get_untracked().version;
+            state.set(Some(res.filter(|(tag, _)| newer(tag, &current))));
+            checking.set(false);
+        });
+    };
+    view! {
+        <Row label=t("update")>
+            {move || match state.get() {
+                Some(Some((tag, url))) => view! {
+                    <button class="ms-btn primary" on:click=move |_| {
+                        let url = url.clone();
+                        spawn_local(async move { let _ = invoke::<()>("app_open", json!({ "target": url })).await; });
+                    }>{format!("{} {}", t("update.get"), tag)}</button>
+                }.into_any(),
+                Some(None) => view! { <span class="ms-chip">{t("update.none")}</span> }.into_any(),
+                None => view! {
+                    <button class="ms-btn" disabled=move || checking.get() on:click=check>{move || if checking.get() { t("update.checking") } else { t("update.check") }}</button>
+                }.into_any(),
+            }}
+        </Row>
+    }
+}
+
+fn newer(tag: &str, current: &str) -> bool {
+    let parse = |v: &str| v.split('.').map(|p| p.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+    parse(tag) > parse(current)
+}
+
+#[component]
+fn BarPage(settings: RwSignal<SettingsData>) -> impl IntoView {
+    view! {
+        <div>
+            <h1 class="ms-page-title">{t("nav.bar")}</h1>
+            <p class="ms-page-sub">{t("barp.sub")}</p>
+        </div>
+        <Card>
+            <Row label=t("barp.enabled") hint=t("barp.enabled.hint")>
+                <Toggle value=Signal::derive(move || settings.get().bar_enabled) on_change=move |v: bool| opt(settings, "bar_enabled", json!(v)) />
+            </Row>
+            <Row label=t("barp.reserve") hint=t("barp.reserve.hint")>
+                <Toggle value=Signal::derive(move || settings.get().bar_reserve) on_change=move |v: bool| opt(settings, "bar_reserve", json!(v)) />
+            </Row>
+        </Card>
+        <Card title=t("dock.tips")>
+            <div class="ms-soon-box">{t("barp.tip")}</div>
+        </Card>
+    }
+}
+
+const CORNER_ACTIONS: &[(&str, &str)] = &[
+    ("none", "corner.none"),
+    ("taskview", "corner.taskview"),
+    ("desktop", "corner.desktop"),
+    ("launchpad", "corner.launchpad"),
+    ("spotlight", "corner.spotlight"),
+    ("control", "corner.control"),
+    ("lock", "corner.lock"),
+];
+
+#[component]
+fn CornerSelect(settings: RwSignal<SettingsData>, key: &'static str) -> impl IntoView {
+    let current = move || {
+        let s = settings.get();
+        match key { "corner_tl" => s.corner_tl, "corner_tr" => s.corner_tr, "corner_bl" => s.corner_bl, _ => s.corner_br }
+    };
+    view! {
+        <select class="ms-select" prop:value=current on:change=move |e| opt(settings, key, json!(event_target_value(&e)))>
+            {CORNER_ACTIONS.iter().map(|(v, k)| view! { <option value=*v selected=move || current() == *v>{t(k)}</option> }).collect_view()}
+        </select>
+    }
+}
+
+#[component]
+fn WindowsPage(settings: RwSignal<SettingsData>) -> impl IntoView {
+    view! {
+        <div>
+            <h1 class="ms-page-title">{t("nav.windows")}</h1>
+            <p class="ms-page-sub">{t("winp.sub")}</p>
+        </div>
+        <Card title=t("winp.corners")>
+            <div class="corner-grid">
+                <div class="corner-cell tl"><span>{t("corner.tl")}</span><CornerSelect settings key="corner_tl" /></div>
+                <div class="corner-cell tr"><span>{t("corner.tr")}</span><CornerSelect settings key="corner_tr" /></div>
+                <div class="corner-screen"></div>
+                <div class="corner-cell bl"><span>{t("corner.bl")}</span><CornerSelect settings key="corner_bl" /></div>
+                <div class="corner-cell br"><span>{t("corner.br")}</span><CornerSelect settings key="corner_br" /></div>
+            </div>
+        </Card>
+        <Card>
+            <Row label=t("winp.game") hint=t("winp.game.hint")>
+                <Toggle value=Signal::derive(move || settings.get().game_mode) on_change=move |v: bool| opt(settings, "game_mode", json!(v)) />
+            </Row>
+        </Card>
+    }
+}
+
+#[component]
+fn LaunchpadPage() -> impl IntoView {
+    let open = |kind: &'static str| spawn_local(async move { let _ = invoke::<()>("launcher_toggle", json!({ "kind": kind })).await; });
+    view! {
+        <div>
+            <h1 class="ms-page-title">{t("nav.launchpad")}</h1>
+            <p class="ms-page-sub">{t("lpp.sub")}</p>
+        </div>
+        <Card>
+            <Row label="Launchpad" hint=t("lpp.lp.hint")>
+                <button class="ms-btn" on:click=move |_| open("launchpad")>{t("lpp.open")}</button>
+            </Row>
+            <Row label="Spotlight" hint=t("lpp.sp.hint")>
+                <span class="ms-keys"><kbd>"Alt"</kbd><kbd>"Space"</kbd></span>
+            </Row>
+        </Card>
+        <Card title=t("dock.tips")>
+            <div class="ms-soon-box">{t("lpp.tip")}</div>
+        </Card>
+    }
+}
+
+#[component]
+fn MusicPage(settings: RwSignal<SettingsData>) -> impl IntoView {
+    let has = move || settings.get().layout.iter().any(|s| matches!(s, Slot::Widget { widget } if widget == "media"));
+    view! {
+        <div>
+            <h1 class="ms-page-title">{t("nav.music")}</h1>
+            <p class="ms-page-sub">{t("musp.sub")}</p>
+        </div>
+        <Card>
+            <Row label=t("musp.dock") hint=t("musp.dock.hint")>
+                {move || if has() {
+                    view! { <span class="ms-chip accent">{t("musp.added")}</span> }.into_any()
+                } else {
+                    view! { <button class="ms-btn" on:click=move |_| change(settings, "layout_add_widget", json!({ "widget": "media" }),
+                        |s| s.layout.push(Slot::Widget { widget: "media".into() }))>{t("widgets.add_btn")}</button> }.into_any()
+                }}
+            </Row>
+        </Card>
+        <Card title=t("dock.tips")>
+            <div class="ms-soon-box">{t("musp.tip")}</div>
         </Card>
     }
 }

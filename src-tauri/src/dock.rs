@@ -244,13 +244,18 @@ pub fn layout(app: &AppHandle) {
             right: mpos.x + msize.width as i32,
             bottom: mpos.y + msize.height as i32,
         };
-        winapi::appbar_reserve(hwnd, rect, (RESERVE_HEIGHT * scale) as i32);
+        winapi::appbar_reserve(hwnd, rect, (RESERVE_HEIGHT * scale) as i32, false);
     } else if hwnd != 0 {
         winapi::appbar_remove(hwnd);
     }
 }
 
 pub fn remove_reservation(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("bar") {
+        if let Ok(h) = w.hwnd() {
+            winapi::appbar_remove(h.0 as isize);
+        }
+    }
     if let Some(w) = app.get_webview_window("dock") {
         if let Ok(h) = w.hwnd() {
             winapi::appbar_remove(h.0 as isize);

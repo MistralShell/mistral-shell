@@ -68,6 +68,28 @@ pub struct SettingsData {
     pub theme_id: String,
     #[serde(default)]
     pub custom_themes: Vec<Theme>,
+    #[serde(default)]
+    pub bar_enabled: bool,
+    #[serde(default = "yes")]
+    pub bar_reserve: bool,
+    #[serde(default = "none")]
+    pub corner_tl: String,
+    #[serde(default = "none")]
+    pub corner_tr: String,
+    #[serde(default = "none")]
+    pub corner_bl: String,
+    #[serde(default = "none")]
+    pub corner_br: String,
+    #[serde(default = "yes")]
+    pub game_mode: bool,
+    #[serde(default)]
+    pub desk_enabled: bool,
+    #[serde(default)]
+    pub desk_widgets: Vec<serde_json::Value>,
+}
+
+fn none() -> String {
+    "none".into()
 }
 
 impl Default for SettingsData {
@@ -91,6 +113,15 @@ impl Default for SettingsData {
             ],
             theme_id: "aurora".into(),
             custom_themes: Vec::new(),
+            bar_enabled: false,
+            bar_reserve: true,
+            corner_tl: none(),
+            corner_tr: none(),
+            corner_bl: none(),
+            corner_br: none(),
+            game_mode: true,
+            desk_enabled: false,
+            desk_widgets: crate::desk_view::preview_widgets(),
         }
     }
 }
