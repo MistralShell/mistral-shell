@@ -20,6 +20,7 @@ mod taskbar;
 mod tray;
 mod watch;
 mod winapi;
+mod winkey;
 
 use settings::Settings;
 use std::sync::Mutex;
@@ -36,6 +37,7 @@ pub const PANIC_SHORTCUT: &str = "ctrl+alt+shift+r";
 /// Restore the normal Windows look right now.
 pub fn panic_restore(app: &AppHandle) -> Settings {
     taskbar::restore();
+    winkey::set_enabled(false);
     let state = app.state::<AppState>();
     let mut s = state.settings.lock().unwrap();
     s.hide_taskbar = false;
@@ -158,6 +160,8 @@ fn main() {
             media::start(app.handle().clone());
             apps::warm_up();
             watch::start(app.handle().clone());
+            winkey::set_enabled(settings.win_key_launchpad);
+            winkey::start(app.handle().clone());
             if settings.bar_enabled {
                 bar::open_bar(app.handle());
             }

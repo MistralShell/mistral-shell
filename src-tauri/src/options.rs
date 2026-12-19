@@ -19,6 +19,7 @@ pub async fn set_option(key: String, value: serde_json::Value, app: AppHandle) -
             if out.bar_enabled { crate::bar::open_bar(&app) } else { crate::bar::close_bar(&app) }
         }
         "bar_reserve" => crate::bar::layout_bar(&app),
+        "win_key_launchpad" => crate::winkey::set_enabled(out.win_key_launchpad),
         "desk_enabled" => {
             if out.desk_enabled { crate::bar::open_desk(&app) } else { crate::bar::close_desk(&app) }
         }

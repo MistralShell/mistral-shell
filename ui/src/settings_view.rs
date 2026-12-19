@@ -132,7 +132,7 @@ pub fn SettingsWindow() -> impl IntoView {
                         "about" => view! { <AboutPage sys /> }.into_any(),
                         "bar" => view! { <BarPage settings /> }.into_any(),
                         "windows" => view! { <WindowsPage settings /> }.into_any(),
-                        "launchpad" => view! { <LaunchpadPage /> }.into_any(),
+                        "launchpad" => view! { <LaunchpadPage settings /> }.into_any(),
                         "music" => view! { <MusicPage settings /> }.into_any(),
                         other => view! { <SoonPage id=other /> }.into_any(),
                     }}
@@ -604,7 +604,7 @@ fn WindowsPage(settings: RwSignal<SettingsData>) -> impl IntoView {
 }
 
 #[component]
-fn LaunchpadPage() -> impl IntoView {
+fn LaunchpadPage(settings: RwSignal<SettingsData>) -> impl IntoView {
     let open = |kind: &'static str| spawn_local(async move { let _ = invoke::<()>("launcher_toggle", json!({ "kind": kind })).await; });
     view! {
         <div>
@@ -614,6 +614,9 @@ fn LaunchpadPage() -> impl IntoView {
         <Card>
             <Row label="Launchpad" hint=t("lpp.lp.hint")>
                 <button class="ms-btn" on:click=move |_| open("launchpad")>{t("lpp.open")}</button>
+            </Row>
+            <Row label=t("lpp.winkey") hint=t("lpp.winkey.hint")>
+                <Toggle value=Signal::derive(move || settings.get().win_key_launchpad) on_change=move |v: bool| opt(settings, "win_key_launchpad", json!(v)) />
             </Row>
             <Row label="Spotlight" hint=t("lpp.sp.hint")>
                 <span class="ms-keys"><kbd>"Alt"</kbd><kbd>"Space"</kbd></span>

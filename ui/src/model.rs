@@ -82,6 +82,8 @@ pub struct SettingsData {
     pub corner_br: String,
     #[serde(default = "yes")]
     pub game_mode: bool,
+    #[serde(default = "yes")]
+    pub win_key_launchpad: bool,
     #[serde(default)]
     pub desk_enabled: bool,
     #[serde(default)]
@@ -120,6 +122,7 @@ impl Default for SettingsData {
             corner_bl: none(),
             corner_br: none(),
             game_mode: true,
+            win_key_launchpad: true,
             desk_enabled: false,
             desk_widgets: crate::desk_view::preview_widgets(),
         }

@@ -184,6 +184,8 @@ pub fn t(key: &str) -> &'static str {
         "lpp.sub" => "All your apps in one place, and quick search.", "Wszystkie apki w jednym miejscu i szybkie szukanie.";
         "lpp.lp.hint" => "Opens with the first button in the dock.", "Otwiera się pierwszym przyciskiem w Docku.";
         "lpp.sp.hint" => "Apps, calculator (2+2*3), units (10 km to mi), web search.", "Apki, kalkulator (2+2*3), jednostki (10 km na mi), szukanie w internecie.";
+        "lpp.winkey" => "Windows key opens Launchpad", "Klawisz Windows otwiera Launchpad";
+        "lpp.winkey.hint" => "Win + other keys (Win+E, Win+D…) still work as usual.", "Win + inne klawisze (Win+E, Win+D…) działają jak zawsze.";
         "lpp.open" => "Open", "Otwórz";
         "lpp.tip" => "In Launchpad just start typing to search. Scroll or use arrows to change pages.", "W Launchpadzie po prostu zacznij pisać, żeby szukać. Kółko myszy albo strzałki zmieniają strony.";
         "musp.sub" => "Music from Spotify, YouTube and any player.", "Muzyka ze Spotify, YouTube i każdego odtwarzacza.";

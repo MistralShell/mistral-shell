@@ -37,6 +37,8 @@ pub struct Settings {
     pub corner_br: String,
     /// Hide the dock and bar while a full-screen app (game, video) is in front.
     pub game_mode: bool,
+    /// The Windows key opens the Launchpad (Win + other keys still work).
+    pub win_key_launchpad: bool,
     /// Widgets on the desktop.
     pub desk_enabled: bool,
     /// Desktop widgets: { id, kind, x, y, ...own data }
@@ -110,6 +112,7 @@ impl Default for Settings {
             corner_bl: "none".into(),
             corner_br: "none".into(),
             game_mode: true,
+            win_key_launchpad: true,
             desk_enabled: false,
             desk_widgets: Vec::new(),
         }
