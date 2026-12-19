@@ -34,6 +34,8 @@ static NAMES: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::
 static ICONS: LazyLock<Mutex<HashMap<String, Option<String>>>> = LazyLock::new(Default::default);
 /// Running apps keep the order in which they were first seen (icons don't jump around).
 static RUN_ORDER: LazyLock<Mutex<Vec<String>>> = LazyLock::new(Default::default);
+/// Where the dock catches the mouse, in screen pixels (for the "mouse left" watcher).
+static SCREEN_RECTS: LazyLock<Mutex<Vec<(i32, i32, i32, i32)>>> = LazyLock::new(Default::default);
 
 fn name_for(path: &str) -> String {
     let key = path.to_lowercase();
@@ -186,6 +188,9 @@ pub fn dock_hit_rects(rects: Vec<HitRect>, window: WebviewWindow) {
             )
         })
         .collect();
+    let origin = window.outer_position().unwrap_or(PhysicalPosition::new(0, 0));
+    *SCREEN_RECTS.lock().unwrap() =
+        out.iter().map(|&(l, t, r, b)| (origin.x + l, origin.y + t, origin.x + r, origin.y + b)).collect();
     if let Ok(h) = window.hwnd() {
         winapi::set_window_region(h.0 as isize, &out);
     }
@@ -240,6 +245,22 @@ pub fn remove_reservation(app: &AppHandle) {
 }
 
 pub fn start_threads(app: AppHandle) {
+    // The dock window can miss "mouse left" when the cursor jumps out fast,
+    // so watch the cursor and tell the dock when it leaves.
+    let m = app.clone();
+    std::thread::spawn(move || {
+        let mut inside = false;
+        loop {
+            std::thread::sleep(Duration::from_millis(60));
+            let (x, y) = winapi::cursor_pos();
+            let now_inside = SCREEN_RECTS.lock().unwrap().iter().any(|&(l, t, r, b)| x >= l && x < r && y >= t && y < b);
+            if inside && !now_inside {
+                let _ = m.emit_to("dock", "dock-mouse-out", ());
+            }
+            inside = now_inside;
+        }
+    });
+
     // Watch windows opening/closing/focusing and tell the dock.
     let a = app;
     std::thread::spawn(move || {

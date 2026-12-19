@@ -24,8 +24,8 @@ pub struct DockApp {
 
 const BASE: f64 = 44.0; // icon size
 const GAP: f64 = 8.0;
-const GROW: f64 = 22.0; // extra px for the icon under the cursor
-const REACH: f64 = 120.0; // how far the magnification spreads
+const GROW: f64 = 12.0; // extra px for the icon under the cursor
+const REACH: f64 = 100.0; // how far the magnification spreads
 
 fn magnified(index: usize, mouse: Option<f64>) -> f64 {
     let Some(x) = mouse else { return BASE };
@@ -58,20 +58,51 @@ const SHAPE_TOP: f64 = 30.0; // room above the pill for the bulge
 const RADIUS: f64 = 18.0;
 const BULGE_HALF: f64 = 50.0; // half width of the bulge
 
-/// Pill outline as an SVG path, top edge bulging up by `h` around `x`.
-fn pill_path(w: f64, h_pill: f64, x: f64, h: f64) -> String {
-    let (r, y0, b) = (RADIUS, SHAPE_TOP, BULGE_HALF);
-    let x = x.clamp(r + b * 0.55, (w - r - b * 0.55).max(r + b * 0.55));
-    let h = h.max(-4.0);
-    let (bl, br) = ((x - b).max(r), (x + b).min(w - r));
-    let k = b * 0.42;
-    format!(
-        "M{r},{y0} L{bl},{y0} C{c1},{y0} {c1},{top} {x},{top} C{c2},{top} {c2},{y0} {br},{y0} \
-         L{wr},{y0} A{r},{r} 0 0 1 {w},{yr} L{w},{ybr} A{r},{r} 0 0 1 {wr},{yb} L{r},{yb} \
-         A{r},{r} 0 0 1 0,{ybr} L0,{yr} A{r},{r} 0 0 1 {r},{y0} Z",
-        c1 = x - k, c2 = x + k, top = y0 - h, wr = w - r, yr = y0 + r,
-        yb = y0 + h_pill, ybr = y0 + h_pill - r,
-    )
+/// A small wave running along the top edge after a click.
+#[derive(Clone, Copy)]
+struct Ripple {
+    x0: f64,
+    dir: f64,
+    amp: f64,
+    born: f64,  // ms timestamp when it starts
+}
+const RIPPLE_LIFE: f64 = 900.0; // ms
+const RIPPLE_SPEED: f64 = 0.16; // px per ms
+
+/// Height of a ripple at `now` and its x position.
+fn ripple_state(r: &Ripple, now: f64) -> Option<(f64, f64)> {
+    let t = now - r.born;
+    if t < 0.0 || t > RIPPLE_LIFE {
+        return None;
+    }
+    let p = t / RIPPLE_LIFE;
+    let h = r.amp * (std::f64::consts::PI * p).sin() * (1.0 - p * 0.5);
+    Some((r.x0 + r.dir * RIPPLE_SPEED * t, h))
+}
+
+/// Pill outline as an SVG path. The top edge is the sum of soft bumps:
+/// the main bulge at `x` (height `h`) plus the running ripples.
+fn pill_path(w: f64, h_pill: f64, x: f64, h: f64, ripples: &[(f64, f64)]) -> String {
+    let (r, y0) = (RADIUS, SHAPE_TOP);
+    let bump = |d: f64, sigma: f64| (-(d / sigma) * (d / sigma)).exp();
+    let mut d = format!("M{r},{y0}");
+    let mut xs = r;
+    while xs <= w - r {
+        // fade bumps out near the rounded corners
+        let edge = ((xs - r).min(w - r - xs) / 26.0).clamp(0.0, 1.0);
+        let mut lift = h * bump(xs - x, BULGE_HALF * 0.62);
+        for &(rx, rh) in ripples {
+            lift += rh * bump(xs - rx, 20.0);
+        }
+        d.push_str(&format!(" L{xs:.1},{:.2}", y0 - lift.max(-3.0) * edge));
+        xs += 3.0;
+    }
+    let (wr, yr, yb, ybr) = (w - r, y0 + r, y0 + h_pill, y0 + h_pill - r);
+    d.push_str(&format!(
+        " L{wr},{y0} A{r},{r} 0 0 1 {w},{yr} L{w},{ybr} A{r},{r} 0 0 1 {wr},{yb} L{r},{yb} \
+         A{r},{r} 0 0 1 0,{ybr} L0,{yr} A{r},{r} 0 0 1 {r},{y0} Z"
+    ));
+    d
 }
 
 fn clock_text() -> (String, String) {
@@ -109,6 +140,7 @@ pub fn Dock() -> impl IntoView {
     // (path, svg width, svg height)
     let shape = RwSignal::new((String::new(), 0.0f64, 0.0f64));
     let bulge = StoredValue::new(Bulge::default());
+    let ripples = StoredValue::new(Vec::<Ripple>::new());
     let wave_id = StoredValue::new(0u32);
     let menu_ref = NodeRef::<Div>::new();
 
@@ -178,7 +210,7 @@ pub fn Dock() -> impl IntoView {
     let _ = window_event_listener(ev::blur, move |_| menu.set(None));
 
     // ----- liquid edge animation -----
-    fn tick(bulge: StoredValue<Bulge>, shape: RwSignal<(String, f64, f64)>, pill_ref: NodeRef<Div>) {
+    fn tick(bulge: StoredValue<Bulge>, ripples: StoredValue<Vec<Ripple>>, shape: RwSignal<(String, f64, f64)>, pill_ref: NodeRef<Div>) {
         let now = js_sys::Date::now();
         let mut b = bulge.get_value();
         let dt = ((now - b.last) / 1000.0).clamp(0.0, 1.0 / 30.0);
@@ -188,15 +220,18 @@ pub fn Dock() -> impl IntoView {
         let a = 320.0 * (b.target - b.y) - 11.0 * b.v;
         b.v += a * dt;
         b.y += b.v * dt;
+        ripples.update_value(|v| v.retain(|r| now - r.born <= RIPPLE_LIFE));
+        let live: Vec<(f64, f64)> = ripples.with_value(|v| v.iter().filter_map(|r| ripple_state(r, now)).collect());
+        let waiting = ripples.with_value(|v| !v.is_empty());
         if let Some(el) = pill_ref.get_untracked() {
             let r = el.get_bounding_client_rect();
             let (w, h) = (r.width(), r.height());
-            shape.set((pill_path(w, h, b.x, b.y), w, h + SHAPE_TOP));
+            shape.set((pill_path(w, h, b.x, b.y, &live), w, h + SHAPE_TOP));
         }
-        let settled = b.v.abs() < 0.5 && (b.y - b.target).abs() < 0.2;
+        let settled = b.v.abs() < 0.5 && (b.y - b.target).abs() < 0.2 && !waiting;
         if b.hovering || !settled {
             bulge.set_value(b);
-            request_animation_frame(move || tick(bulge, shape, pill_ref));
+            request_animation_frame(move || tick(bulge, ripples, shape, pill_ref));
         } else {
             b.running = false;
             bulge.set_value(b);
@@ -208,7 +243,7 @@ pub fn Dock() -> impl IntoView {
             b.running = true;
             b.last = js_sys::Date::now();
             bulge.set_value(b);
-            request_animation_frame(move || tick(bulge, shape, pill_ref));
+            request_animation_frame(move || tick(bulge, ripples, shape, pill_ref));
         }
     };
     Effect::new(move |_| {
@@ -257,7 +292,16 @@ pub fn Dock() -> impl IntoView {
         bulge.update_value(|b| {
             b.x = x;
             b.tx = x;
-            b.v += 420.0; // kick: the edge jumps up and wobbles
+            b.v += 140.0; // kick: the edge pops up and pulses
+        });
+        // Smaller waves run out to both sides, each one smaller than the last.
+        let now = js_sys::Date::now();
+        ripples.update_value(|v| {
+            for (k, amp) in [(0.0, 4.0), (150.0, 2.6), (300.0, 1.5)] {
+                for dir in [-1.0, 1.0] {
+                    v.push(Ripple { x0: x, dir, amp, born: now + k });
+                }
+            }
         });
         animate();
         let id = wave_id.get_value() + 1;
@@ -270,7 +314,7 @@ pub fn Dock() -> impl IntoView {
         mouse.set(Some(e.client_x() as f64 - base_left.get_value()));
         if let Some(p) = pill_ref.get_untracked() {
             let px = e.client_x() as f64 - p.get_bounding_client_rect().left();
-            bulge.update_value(|b| { b.tx = px; b.target = 7.0; b.hovering = true; });
+            bulge.update_value(|b| { b.tx = px; b.target = 4.0; b.hovering = true; });
             animate();
         }
     };
@@ -284,6 +328,17 @@ pub fn Dock() -> impl IntoView {
         mouse.set(Some(e.client_x() as f64 - base_left.get_value()));
         report();
     };
+    // Backend says the cursor left the dock (backup for a missed mouseleave).
+    if tauri::is_tauri() {
+        tauri::listen("dock-mouse-out", move |_: serde_json::Value| {
+            if mouse.get_untracked().is_some() {
+                mouse.set(None);
+                bulge.update_value(|b| { b.target = 0.0; b.hovering = false; });
+                animate();
+                report();
+            }
+        });
+    }
     let on_leave = move |_| {
         mouse.set(None);
         bulge.update_value(|b| { b.target = 0.0; b.hovering = false; });
