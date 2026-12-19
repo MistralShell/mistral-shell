@@ -1,0 +1,51 @@
+/* Settings window */
+.ms-window { display: flex; flex-direction: column; height: 100%; }
+
+.ms-titlebar {
+  height: 40px; flex: none;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 8px 0 16px;
+}
+.ms-titlebar-name { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: var(--ms-text-md); }
+.ms-titlebar-btns { display: flex; gap: 2px; }
+.ms-titlebar-btn {
+  width: 34px; height: 28px; border: none; border-radius: var(--ms-radius-sm);
+  background: transparent; color: var(--ms-text-2); cursor: pointer;
+  display: grid; place-items: center;
+  transition: background-color var(--ms-fast) var(--ms-ease), color var(--ms-fast) var(--ms-ease);
+}
+.ms-titlebar-btn:hover { background: var(--ms-raised-hover); color: var(--ms-text); }
+.ms-titlebar-btn.close:hover { background: var(--ms-red); color: #fff; }
+
+.ms-settings { flex: 1; display: flex; min-height: 0; }
+
+.ms-sidebar { width: 210px; flex: none; padding: 6px 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ms-nav {
+  display: flex; align-items: center; gap: 10px;
+  height: 34px; padding: 0 10px; border-radius: var(--ms-radius-sm);
+  color: var(--ms-text-2); cursor: pointer; font-weight: 500;
+  transition: background-color var(--ms-fast) var(--ms-ease), color var(--ms-fast) var(--ms-ease);
+}
+.ms-nav:hover { background: var(--ms-raised); color: var(--ms-text); }
+.ms-nav.on { background: var(--ms-raised-active); color: var(--ms-text); font-weight: 600; }
+.ms-nav svg { flex: none; opacity: .9; }
+.ms-nav .soon { margin-left: auto; font-size: 10px; color: var(--ms-text-3); }
+.ms-sidebar-foot { margin-top: auto; padding: 10px; color: var(--ms-text-3); font-size: var(--ms-text-xs); }
+
+.ms-content {
+  flex: 1; min-width: 0; overflow-y: auto;
+  padding: 6px 22px 22px 12px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.ms-content::-webkit-scrollbar { width: 8px; }
+.ms-content::-webkit-scrollbar-thumb { background: var(--ms-raised-active); border-radius: 4px; }
+.ms-page-title { font-family: var(--ms-font-display); font-size: var(--ms-text-xl); font-weight: 700; margin: 4px 0 2px; }
+.ms-page-sub { color: var(--ms-text-2); margin: 0 0 4px; }
+
+.ms-hero {
+  display: flex; align-items: center; gap: 14px;
+}
+.ms-hero-logo { width: 52px; height: 52px; }
+.ms-hero-name { font-family: var(--ms-font-display); font-size: 22px; font-weight: 700; }
+
+.ms-soon-box { color: var(--ms-text-2); line-height: 1.55; }

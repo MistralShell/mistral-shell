@@ -1,0 +1,143 @@
+/* Shared building blocks used by every Mistral Shell surface. */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: transparent;          /* the OS glass (Mica/Acrylic) shows through */
+  color: var(--ms-text);
+  font-family: var(--ms-font);
+  font-size: var(--ms-text-md);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+/* Browser preview (no Tauri): fake desktop so the glass is visible */
+body.ms-preview {
+  background: radial-gradient(1200px 700px at 20% 10%, #3a4150 0%, transparent 60%),
+              radial-gradient(900px 600px at 90% 90%, #2b3040 0%, transparent 60%), #14161a;
+}
+body.ms-preview .ms-window {
+  background: var(--ms-glass);
+  backdrop-filter: blur(30px) saturate(140%);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-lg);
+  box-shadow: var(--ms-shadow);
+  margin: 40px auto;
+  height: calc(100% - 80px);
+  max-width: 920px;
+}
+
+/* Card = a widget-like panel */
+.ms-card {
+  background: var(--ms-raised);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-lg);
+  padding: 14px 16px;
+}
+.ms-card-title {
+  font-size: var(--ms-text-sm);
+  font-weight: 600;
+  color: var(--ms-text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 10px;
+}
+
+/* Row inside a card */
+.ms-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--ms-border);
+}
+.ms-row:first-of-type { border-top: none; }
+.ms-row-text { flex: 1; min-width: 0; }
+.ms-row-label { font-weight: 600; }
+.ms-row-hint { color: var(--ms-text-2); font-size: var(--ms-text-sm); margin-top: 2px; }
+
+/* Toggle switch */
+.ms-toggle {
+  position: relative;
+  width: 38px; height: 22px;
+  border: none; padding: 0;
+  border-radius: 11px;
+  background: var(--ms-raised-active);
+  cursor: pointer;
+  transition: background-color var(--ms-normal) var(--ms-ease);
+}
+.ms-toggle .knob {
+  position: absolute; top: 3px; left: 3px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.35);
+  transition: transform var(--ms-normal) var(--ms-ease);
+}
+.ms-toggle.on { background: var(--ms-accent); }
+.ms-toggle.on .knob { transform: translateX(16px); }
+
+/* Buttons */
+.ms-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 12px;
+  border-radius: var(--ms-radius-sm);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-raised);
+  color: var(--ms-text);
+  font: inherit; font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--ms-fast) var(--ms-ease);
+}
+.ms-btn:hover { background: var(--ms-raised-hover); }
+.ms-btn:active { background: var(--ms-raised-active); }
+.ms-btn.primary { background: var(--ms-accent); border-color: transparent; color: #fff; }
+.ms-btn.primary:hover { background: var(--ms-accent-hover); }
+
+/* Link-style action, like "Change" on the widgets */
+.ms-link { color: var(--ms-accent); cursor: pointer; font-weight: 600; font-size: var(--ms-text-sm); }
+
+/* Small pill / chip */
+.ms-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 9px; border-radius: 999px;
+  background: var(--ms-raised); border: 1px solid var(--ms-border);
+  font-size: var(--ms-text-xs); color: var(--ms-text-2);
+}
+.ms-chip.accent { background: var(--ms-accent-soft); color: var(--ms-accent); border-color: transparent; }
+
+/* Keyboard key */
+.ms-kbd {
+  display: inline-block; padding: 1px 7px; border-radius: 5px;
+  background: var(--ms-raised-hover); border: 1px solid var(--ms-border-strong);
+  font-size: var(--ms-text-xs); font-weight: 600;
+}
+
+/* Progress bar like the "Usage" widget */
+.ms-bar { height: 5px; border-radius: 3px; background: var(--ms-raised-hover); overflow: hidden; }
+.ms-bar > i { display: block; height: 100%; border-radius: 3px; background: var(--ms-green);
+  transition: width var(--ms-slow) var(--ms-ease); }
+
+/* Colour swatches */
+.ms-swatches { display: flex; gap: 8px; }
+.ms-swatch {
+  width: 22px; height: 22px; border-radius: 50%; cursor: pointer;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.15);
+  transition: transform var(--ms-fast) var(--ms-ease), border-color var(--ms-fast) var(--ms-ease);
+}
+.ms-swatch:hover { transform: scale(1.08); }
+.ms-swatch.on { border-color: var(--ms-text); }
+
+/* Segmented control (Off / 5 min / 10 min style) */
+.ms-segment { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--ms-radius-sm);
+  background: var(--ms-raised); border: 1px solid var(--ms-border); }
+.ms-segment button { border: none; background: transparent; color: var(--ms-text-2);
+  font: inherit; font-size: var(--ms-text-sm); padding: 4px 10px; border-radius: 5px; cursor: pointer;
+  transition: background-color var(--ms-fast) var(--ms-ease), color var(--ms-fast) var(--ms-ease); }
+.ms-segment button.on { background: var(--ms-raised-active); color: var(--ms-text); font-weight: 600; }
+
+/* Smooth appear for panels */
+.ms-fade-in { animation: ms-fade-in var(--ms-slow) var(--ms-ease) both; }
+@keyframes ms-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

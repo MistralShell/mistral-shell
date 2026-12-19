@@ -1,0 +1,72 @@
+/* =========================================================================
+   Mistral Shell design tokens: ONE style for every part of the shell.
+   Dock, top bar, flyouts, launchpad, widgets and settings all use these.
+   Look: dark smoky glass, soft rounded panels, blue accent.
+   ========================================================================= */
+:root {
+  /* Glass surfaces */
+  --ms-glass: rgba(36, 38, 44, 0.62);          /* panels over the OS blur      */
+  --ms-glass-strong: rgba(30, 32, 37, 0.86);   /* popovers, menus              */
+  --ms-glass-solid: #24262c;                    /* fallback without blur        */
+  --ms-raised: rgba(255, 255, 255, 0.055);      /* rows, inputs, chips          */
+  --ms-raised-hover: rgba(255, 255, 255, 0.09);
+  --ms-raised-active: rgba(255, 255, 255, 0.13);
+  --ms-border: rgba(255, 255, 255, 0.09);
+  --ms-border-strong: rgba(255, 255, 255, 0.16);
+  --ms-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
+
+  /* Text */
+  --ms-text: #f3f4f6;
+  --ms-text-2: #a9adb6;
+  --ms-text-3: #6f747d;
+
+  /* Colours */
+  --ms-accent: #3b82f6;
+  --ms-accent-hover: #4f8ff7;
+  --ms-accent-soft: rgba(59, 130, 246, 0.18);
+  --ms-green: #22c55e;
+  --ms-yellow: #eab308;
+  --ms-orange: #f97316;
+  --ms-red: #ef4444;
+
+  /* Shape */
+  --ms-radius-xl: 18px;   /* bottom bar pill            */
+  --ms-radius-lg: 14px;   /* widgets, windows           */
+  --ms-radius: 10px;      /* cards, rows                */
+  --ms-radius-sm: 7px;    /* buttons, chips, day cells  */
+
+  /* Type */
+  --ms-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --ms-font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --ms-text-xs: 11px;
+  --ms-text-sm: 12px;
+  --ms-text-md: 13px;
+  --ms-text-lg: 15px;
+  --ms-text-xl: 20px;
+
+  /* Motion: smooth tweens only, no bouncing or flashy effects */
+  --ms-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ms-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ms-fast: 140ms;
+  --ms-normal: 240ms;
+  --ms-slow: 380ms;
+}
+
+:root[data-theme="light"] {
+  --ms-glass: rgba(246, 247, 249, 0.66);
+  --ms-glass-strong: rgba(250, 250, 252, 0.9);
+  --ms-glass-solid: #f4f5f7;
+  --ms-raised: rgba(0, 0, 0, 0.045);
+  --ms-raised-hover: rgba(0, 0, 0, 0.07);
+  --ms-raised-active: rgba(0, 0, 0, 0.1);
+  --ms-border: rgba(0, 0, 0, 0.08);
+  --ms-border-strong: rgba(0, 0, 0, 0.14);
+  --ms-shadow: 0 18px 50px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --ms-text: #17181b;
+  --ms-text-2: #555a63;
+  --ms-text-3: #8b9099;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --ms-fast: 0ms; --ms-normal: 0ms; --ms-slow: 0ms; }
+}

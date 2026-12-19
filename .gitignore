@@ -1,0 +1,6 @@
+/target
+/dist
+**/*.rs.bk
+src-tauri/gen/
+.vscode/
+*.log
