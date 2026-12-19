@@ -91,6 +91,7 @@ fn main() {
             commands::restore_windows,
             commands::set_dock,
             commands::open_settings_page,
+            commands::log_ui,
             dock::dock_state,
             dock::dock_icon,
             dock::dock_activate,

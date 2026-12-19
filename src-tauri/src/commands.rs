@@ -61,7 +61,7 @@ pub fn restore_windows(app: AppHandle) -> Settings {
 }
 
 #[tauri::command]
-pub fn set_dock(enabled: bool, reserve: bool, app: AppHandle, state: State<AppState>) -> Settings {
+pub async fn set_dock(enabled: bool, reserve: bool, app: AppHandle, state: State<'_, AppState>) -> Result<Settings, String> {
     let out = {
         let mut s = state.settings.lock().unwrap();
         s.dock_enabled = enabled;
@@ -74,13 +74,23 @@ pub fn set_dock(enabled: bool, reserve: bool, app: AppHandle, state: State<AppSt
     } else {
         crate::shell_windows::close_dock(&app);
     }
-    out
+    Ok(out)
 }
 
 /// Open the settings window on a page (e.g. "widgets" from the dock menu).
 #[tauri::command]
-pub fn open_settings_page(page: String, app: AppHandle) {
+pub async fn open_settings_page(page: String, app: AppHandle) {
     use tauri::Emitter;
     crate::shell_windows::open_settings(&app);
     let _ = app.emit_to("settings", "settings-page", page);
+}
+
+/// UI errors end up in %APPDATA%\MistralShell\ui.log (for bug reports).
+#[tauri::command]
+pub fn log_ui(window: tauri::WebviewWindow, message: String) {
+    use std::io::Write;
+    let path = crate::paths::data_dir().join("ui.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "[{}] {}", window.label(), message);
+    }
 }

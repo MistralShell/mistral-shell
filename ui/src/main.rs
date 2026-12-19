@@ -60,7 +60,14 @@ fn follow_theme() {
 }
 
 fn main() {
-    console_error_panic_hook::set_once();
+    // Show panics in the console AND save them to ui.log in the real app.
+    std::panic::set_hook(Box::new(|info| {
+        console_error_panic_hook::hook(info);
+        let message = info.to_string();
+        leptos::task::spawn_local(async move {
+            let _ = tauri::invoke::<()>("log_ui", serde_json::json!({ "message": message })).await;
+        });
+    }));
     if !tauri::is_tauri() {
         theme::mark_preview();
     }

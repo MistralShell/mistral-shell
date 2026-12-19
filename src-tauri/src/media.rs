@@ -3,6 +3,7 @@
 
 use base64::Engine;
 use serde::Serialize;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Media::Control::{
@@ -11,6 +12,16 @@ use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
 use windows::Storage::Streams::DataReader;
+
+/// Last known song, kept by the background thread. Commands only read this,
+/// so the UI never waits for Windows media services.
+static LAST: LazyLock<Mutex<Media>> = LazyLock::new(Default::default);
+
+fn init_com() {
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
 pub struct Media {
@@ -108,6 +119,7 @@ fn read() -> Media {
 #[tauri::command]
 pub fn media_control(action: String) {
     std::thread::spawn(move || {
+        init_com();
         if let Some(s) = session() {
             let _ = match action.as_str() {
                 "next" => s.TrySkipNextAsync().and_then(|o| o.get()),
@@ -121,9 +133,7 @@ pub fn media_control(action: String) {
 /// Watch the current song and send "media" to the dock when something changes.
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
-        unsafe {
-            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
-        }
+        init_com();
         let mut last = Media::default();
         let mut last_song = String::new();
         let mut art: Option<String> = None;
@@ -133,11 +143,13 @@ pub fn start(app: AppHandle) {
                 continue;
             }
             let mut m = read();
+            *LAST.lock().unwrap() = Media { art: art.clone(), ..m.clone() };
             let song = format!("{}|{}", m.title, m.artist);
             if song != last_song {
                 last_song = song;
                 art = session().and_then(|s| read_art(&s));
                 m.art = art.clone();
+                *LAST.lock().unwrap() = m.clone();
                 let _ = app.emit_to("dock", "media", &m);
                 last = m;
                 continue;
@@ -153,11 +165,8 @@ pub fn start(app: AppHandle) {
     });
 }
 
+/// The current song (from the background thread's cache, never blocks).
 #[tauri::command]
 pub fn media_now() -> Media {
-    let mut m = read();
-    if m.active {
-        m.art = session().and_then(|s| read_art(&s));
-    }
-    m
+    LAST.lock().unwrap().clone()
 }

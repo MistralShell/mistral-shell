@@ -15,7 +15,7 @@ static CURRENT: LazyLock<Mutex<String>> = LazyLock::new(Default::default);
 /// Open (or close, if it is already open) a panel. `anchor_x` = CSS px in the dock window
 /// where the panel's right edge should line up.
 #[tauri::command]
-pub fn toggle_flyout(kind: String, anchor_x: f64, app: AppHandle) {
+pub async fn toggle_flyout(kind: String, anchor_x: f64, app: AppHandle) {
     if let Some(w) = app.get_webview_window("flyout") {
         if w.is_visible().unwrap_or(false) && *CURRENT.lock().unwrap() == kind {
             let _ = w.hide();
