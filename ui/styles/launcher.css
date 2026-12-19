@@ -161,3 +161,22 @@ body.ms-preview.ms-desk { background: linear-gradient(135deg, #1b2735, #3a2b4d 5
 .dk-stat-top { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 4px; }
 .dk-stat-top small { color: var(--ms-text-2); }
 .dk-media .w-media { width: 100%; background: transparent; border: none; padding: 0; }
+
+/* Launchpad folders */
+.lp-folder-icon { width: 72px; height: 72px; border-radius: 18px; padding: 8px; box-sizing: border-box;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 5px; background: rgba(255, 255, 255, .16);
+  border: 1px solid rgba(255, 255, 255, .14); }
+.lp-mini { display: grid; place-items: center; }
+.lp-mini .lp-img { width: 24px; height: 24px; filter: none; }
+.lp-mini .lp-letter { width: 22px; height: 22px; border-radius: 6px; font-size: 11px; }
+.lp-folder-back { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .3);
+  backdrop-filter: blur(22px);
+  animation: lp-fade 200ms var(--ms-ease) both; }
+.lp-folder-panel { min-width: 420px; max-width: 760px; padding: 18px 24px 24px; border-radius: 26px;
+  background: rgba(var(--ms-panel-rgb), .55); border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
+  animation: lp-pop 260ms cubic-bezier(.2, .9, .25, 1.1) both; }
+.lp-folder-name { text-align: center; font-family: var(--ms-font-display); font-size: 22px; font-weight: 600; margin-bottom: 16px; }
+.lp-folder-grid { display: grid; grid-template-columns: repeat(auto-fill, 112px); gap: 18px; justify-content: center; }
+.lp-in-folder { opacity: 1; transform: none; }
+@keyframes lp-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lp-pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
