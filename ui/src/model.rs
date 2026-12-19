@@ -86,6 +86,7 @@ impl Default for SettingsData {
                 Slot::Separator,
                 Slot::Widget { widget: "cpu".into() },
                 Slot::Widget { widget: "ram".into() },
+                Slot::Widget { widget: "control".into() },
                 Slot::Widget { widget: "clock".into() },
             ],
             theme_id: "aurora".into(),

@@ -122,7 +122,7 @@ pub fn start(app: AppHandle) {
                 disk_free_gb: cached_disk.0,
                 disk_total_gb: cached_disk.1,
             };
-            let _ = app.emit_to("dock", "stats", s);
+            let _ = app.emit("stats", s);
         }
     });
 }

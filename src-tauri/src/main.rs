@@ -3,6 +3,7 @@
 
 mod apps;
 mod commands;
+mod controls;
 mod dock;
 mod flyout;
 mod launcher;
@@ -100,6 +101,12 @@ fn main() {
             commands::set_dock,
             commands::open_settings_page,
             commands::log_ui,
+            controls::cc_state,
+            controls::cc_set_volume,
+            controls::cc_set_mute,
+            controls::cc_set_brightness,
+            controls::cc_set_radio,
+            controls::cc_set_dark,
             apps::apps_list,
             apps::app_icon,
             apps::app_open,

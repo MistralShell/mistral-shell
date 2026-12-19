@@ -23,6 +23,7 @@ pub const CATALOG: &[WidgetInfo] = &[
     WidgetInfo { id: "battery", name: "w.battery", desc: "w.battery.d", icon: "▮" },
     WidgetInfo { id: "disk", name: "w.disk", desc: "w.disk.d", icon: "◉" },
     WidgetInfo { id: "clock", name: "w.clock", desc: "w.clock.d", icon: "◷" },
+    WidgetInfo { id: "control", name: "w.control", desc: "w.control.d", icon: "◐" },
 ];
 
 pub fn info(id: &str) -> Option<&'static WidgetInfo> {
@@ -183,6 +184,25 @@ pub fn render(id: &str, d: WidgetData, on_clock: Callback<web_sys::MouseEvent>) 
         "clock" => view! {
             <div class="dock-chip dock-clock" on:click=move |e| on_clock.run(e)>
                 <div><b>{move || d.clock.get().0}</b><small>{move || d.clock.get().1}</small></div>
+            </div>
+        }.into_any(),
+        "control" => view! {
+            <div class="dock-chip dock-cc" title=t("w.control") on:click=move |e: web_sys::MouseEvent| {
+                use wasm_bindgen::JsCast;
+                let right = e.current_target()
+                    .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                    .map(|el| el.get_bounding_client_rect().right())
+                    .unwrap_or(0.0);
+                if crate::tauri::is_tauri() {
+                    leptos::task::spawn_local(async move {
+                        let _ = crate::tauri::invoke::<()>("toggle_flyout", serde_json::json!({ "kind": "control", "anchorX": right + 8.0 })).await;
+                    });
+                }
+            }>
+                <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                    <rect x="1.8" y="3" width="12.4" height="4" rx="2"/><circle cx="11.8" cy="5" r="1.1" fill="currentColor"/>
+                    <rect x="1.8" y="9" width="12.4" height="4" rx="2"/><circle cx="4.2" cy="11" r="1.1" fill="currentColor"/>
+                </svg>
             </div>
         }.into_any(),
         _ => view! { <div class="dock-chip">"?"</div> }.into_any(),

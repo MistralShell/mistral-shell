@@ -120,6 +120,7 @@ impl Settings {
             l.extend(self.pinned.iter().map(|p| Slot::App { path: p.path.clone() }));
             l.push(Slot::Separator);
             l.push(Slot::Widget { widget: "media".into() });
+            l.push(Slot::Widget { widget: "control".into() });
             l.push(Slot::Widget { widget: "clock".into() });
             self.layout = l;
         }

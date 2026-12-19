@@ -150,7 +150,7 @@ pub fn start(app: AppHandle) {
                 art = session().and_then(|s| read_art(&s));
                 m.art = art.clone();
                 *LAST.lock().unwrap() = m.clone();
-                let _ = app.emit_to("dock", "media", &m);
+                let _ = app.emit("media", &m);
                 last = m;
                 continue;
             }
@@ -158,7 +158,7 @@ pub fn start(app: AppHandle) {
             let changed = m.playing != last.playing || m.active != last.active || m.playing;
             if changed {
                 m.art = art.clone();
-                let _ = app.emit_to("dock", "media", &m);
+                let _ = app.emit("media", &m);
                 last = m;
             }
         }

@@ -51,7 +51,8 @@ pub async fn toggle_flyout(kind: String, anchor_x: f64, app: AppHandle) {
         let dpos = dock.inner_position().unwrap_or(PhysicalPosition::new(0, 0));
         let dsize = dock.inner_size().unwrap_or(PhysicalSize::new(0, 0));
         let width = (FLYOUT_W * scale) as i32;
-        let height = (FLYOUT_H * scale) as i32;
+        let h = if kind == "control" { 410.0 } else { FLYOUT_H };
+        let height = (h * scale) as i32;
         let mon_left = mon.position().x;
         let mon_right = mon_left + mon.size().width as i32;
         let right = dpos.x + (anchor_x * scale) as i32;

@@ -4,6 +4,7 @@
 mod calc;
 mod calendar_view;
 mod components;
+mod control_view;
 mod dock_view;
 mod i18n;
 mod launcher_view;
@@ -36,10 +37,10 @@ fn App() -> impl IntoView {
             theme::body_class("ms-native");
             view! { <settings_view::SettingsWindow /> }.into_any()
         }
-        "flyout" | "calendar" => {
+        "flyout" | "calendar" | "control" => {
             theme::body_class("ms-flyout");
             follow_theme();
-            view! { <calendar_view::CalendarFlyout /> }.into_any()
+            view! { <FlyoutRoot start=label.clone() /> }.into_any()
         }
         "launchpad" => {
             theme::body_class("ms-launchpad");
@@ -52,6 +53,28 @@ fn App() -> impl IntoView {
             view! { <launcher_view::Spotlight /> }.into_any()
         }
         _ => view! { <settings_view::SettingsWindow /> }.into_any(),
+    }
+}
+
+/// The pop-up window above the dock shows one panel at a time.
+#[component]
+fn FlyoutRoot(start: String) -> impl IntoView {
+    let kind = RwSignal::new(if start == "flyout" { "calendar".to_string() } else { start });
+    if tauri::is_tauri() {
+        leptos::task::spawn_local(async move {
+            if let Ok(k) = tauri::invoke::<String>("flyout_kind", ()).await {
+                if !k.is_empty() {
+                    kind.set(k);
+                }
+            }
+        });
+        tauri::listen("flyout-kind", move |k: String| kind.set(k));
+    }
+    view! {
+        {move || match kind.get().as_str() {
+            "control" => view! { <control_view::ControlCenter /> }.into_any(),
+            _ => view! { <calendar_view::CalendarFlyout /> }.into_any(),
+        }}
     }
 }
 
