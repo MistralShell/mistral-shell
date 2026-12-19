@@ -168,6 +168,18 @@ pub fn Desk() -> impl IntoView {
                         let x = v.get("x").and_then(|x| x.as_f64()).unwrap_or(0.0);
                         let y = v.get("y").and_then(|x| x.as_f64()).unwrap_or(0.0);
                         drag.set_value(Some((idd.clone(), e.client_x() as f64, e.client_y() as f64, x, y)));
+                        // Keep getting the mouse even outside the card while dragging.
+                        if let Some(t) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) {
+                            let _ = t.set_pointer_capture(e.pointer_id());
+                        }
+                        if tauri::is_tauri() {
+                            let win = web_sys::window().unwrap();
+                            let iw = win.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
+                            let ih = win.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
+                            spawn_local(async move {
+                                let _ = invoke::<()>("set_region", json!({ "rects": [{ "x": 0.0, "y": 0.0, "w": iw, "h": ih }], "pad": 0.0 })).await;
+                            });
+                        }
                     };
                     let body = desk_body(kind.clone(), id.clone(), w, data, update);
                     view! {
