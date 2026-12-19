@@ -169,10 +169,11 @@ body.ms-preview.ms-dock { background: linear-gradient(90deg,#0d0e12 0%,#1a1c22 8
 .w-controls button.play { background: var(--ms-raised-active); }
 
 /* ---------- Drag to reorder ---------- */
-.dock-slot { flex: none; transition: margin var(--ms-normal) var(--ms-ease), opacity var(--ms-normal) var(--ms-ease); }
-.dock-slot.drop-before { margin-left: 30px; }
-.dock-slot.drop-after { margin-right: 30px; }
-.dock-slot.dragging { opacity: .35; }
+.dock-slot { flex: none; will-change: transform; }
+.dock-pill.reordering .dock-slot { transition: transform 260ms cubic-bezier(.2, .85, .25, 1); }
+.dock-slot.dragging { position: relative; z-index: 10;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .45)); cursor: grabbing; }
+.dock-slot { touch-action: none; }
 .dock-sep { margin: 0 2px 7px; }
 
 .dock-widget { cursor: default; }

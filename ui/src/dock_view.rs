@@ -444,38 +444,208 @@ pub fn Dock() -> impl IntoView {
         call("toggle_flyout", json!({ "kind": "calendar", "anchorX": right + 8.0 }));
     });
 
-    // ----- drag & drop -----
-    let clear_drag = move || {
+    // ----- drag to rearrange (macOS-like) -----
+    // The dragged item follows the cursor, the others glide aside with a CSS
+    // transform transition, and on release the item glides into its new place.
+    struct DragInfo {
+        els: Vec<(web_sys::HtmlElement, String, Option<usize>, f64, f64)>, // el, key, layout index, left, width
+        me: usize,
+        step: f64,
+        target: usize,
+    }
+    let press = StoredValue::new(None::<(f64, i32, String, DragSrc)>);
+    let info = StoredValue::new_local(None::<DragInfo>);
+    let settling = StoredValue::new(false);
+    let suppress_click = StoredValue::new(false);
+    let click_ok = move || {
+        if suppress_click.get_value() {
+            suppress_click.set_value(false);
+            false
+        } else {
+            true
+        }
+    };
+    let set_tf = |el: &web_sys::HtmlElement, v: &str| {
+        let _ = if v.is_empty() { el.style().remove_property("transform").map(|_| ()) } else { el.style().set_property("transform", v) };
+    };
+    // Where the dragged item lands: (others list position) -> drop mark for the layout.
+    let mark_for = move |d: &DragInfo| {
+        let run_at = running_index(&settings.get_untracked().layout);
+        let others: Vec<_> = d.els.iter().enumerate().filter(|(i, _)| *i != d.me).map(|(_, e)| e).collect();
+        if d.target < others.len() {
+            let o = others[d.target];
+            Some((o.1.clone(), true, o.2.unwrap_or(run_at)))
+        } else {
+            others.last().map(|o| (o.1.clone(), false, o.2.map(|i| i + 1).unwrap_or(run_at)))
+        }
+    };
+    let clear_all = move || {
+        info.with_value(|d| {
+            if let Some(d) = d {
+                for (el, ..) in &d.els {
+                    set_tf(el, "");
+                    let _ = el.style().remove_property("transition");
+                }
+            }
+        });
+        if let Some(p) = pill_ref.get_untracked() {
+            let _ = p.class_list().remove_1("reordering");
+        }
+        info.set_value(None);
         drag_src.set(None);
         drop_mark.set(None);
+        press.set_value(None);
+        settling.set_value(false);
         report();
     };
-    let on_drop = move |e: ev::DragEvent| {
-        e.prevent_default();
-        let (Some(src), Some((_, _, to))) = (drag_src.get_untracked(), drop_mark.get_untracked()) else {
-            clear_drag();
-            return;
-        };
+    let commit = move || {
+        let (Some(src), Some((_, _, to))) = (drag_src.get_untracked(), drop_mark.get_untracked()) else { return };
         match src {
             DragSrc::Slot(from) => {
-                if !tauri::is_tauri() {
-                    settings.update(|s| {
+                if to == from || to == from + 1 {
+                    return;
+                }
+                settings.update(|s| {
+                    if from < s.layout.len() {
                         let item = s.layout.remove(from);
                         let to = if to > from { to - 1 } else { to }.min(s.layout.len());
                         s.layout.insert(to, item);
-                    });
-                }
+                    }
+                });
                 call("layout_move", json!({ "from": from, "to": to }));
             }
-            DragSrc::Running(path) => call("layout_insert_app", json!({ "path": path, "to": to })),
+            DragSrc::Running(path) => {
+                let p2 = path.clone();
+                settings.update(|s| {
+                    let to = to.min(s.layout.len());
+                    s.layout.insert(to, Slot::App { path: p2 });
+                });
+                call("layout_insert_app", json!({ "path": path, "to": to }));
+            }
         }
-        clear_drag();
     };
+    let _ = window_event_listener(ev::pointermove, move |e: ev::PointerEvent| {
+        if settling.get_value() {
+            return;
+        }
+        let Some((sx, pid, key, src)) = press.get_value() else { return };
+        let x = e.client_x() as f64;
+        let dx = x - sx;
+        if info.with_value(|d| d.is_none()) {
+            if dx.abs() < 5.0 {
+                return;
+            }
+            let Some(p) = pill_ref.get_untracked() else { return };
+            // Snap magnification back instantly so we measure the real layout.
+            mag_items.with_value(|v| {
+                for (el, _) in v {
+                    let _ = el.style().set_property("transition", "none");
+                    let _ = el.style().remove_property("width");
+                    let _ = el.style().remove_property("height");
+                }
+            });
+            let mut els = Vec::new();
+            let mut me = None;
+            if let Ok(nodes) = p.query_selector_all(".dock-slot") {
+                for n in 0..nodes.length() {
+                    let Some(el) = nodes.item(n).and_then(|n| n.dyn_into::<web_sys::HtmlElement>().ok()) else { continue };
+                    let k = el.get_attribute("data-key").unwrap_or_default();
+                    let idx = el.get_attribute("data-index").and_then(|v| v.parse::<usize>().ok());
+                    let r = el.get_bounding_client_rect();
+                    if k == key {
+                        me = Some(els.len());
+                        let _ = el.set_pointer_capture(pid);
+                    }
+                    els.push((el, k, idx, r.left(), r.width()));
+                }
+            }
+            mag_items.with_value(|v| for (el, _) in v { let _ = el.style().remove_property("transition"); });
+            let Some(me) = me else { return };
+            let gap = if me + 1 < els.len() {
+                els[me + 1].3 - (els[me].3 + els[me].4)
+            } else if me > 0 {
+                els[me].3 - (els[me - 1].3 + els[me - 1].4)
+            } else {
+                8.0
+            };
+            let step = els[me].4 + gap.max(0.0);
+            let _ = els[me].0.style().set_property("transition", "none");
+            let _ = p.class_list().add_1("reordering");
+            info.set_value(Some(DragInfo { els, me, step, target: me }));
+            suppress_click.set_value(true);
+            drag_src.set(Some(src));
+            report();
+        }
+        let changed = info.with_value(|d| {
+            let Some(d) = d else { return None };
+            let (el, _, _, left, w) = &d.els[d.me];
+            set_tf(el, &format!("translate({dx:.1}px, -8px) scale(1.06)"));
+            // Leading edge decides: neighbours move as soon as the edge passes their middle.
+            let (l, r) = (left + dx, left + w + dx);
+            let t = d.els.iter().enumerate().filter(|(i, e)| {
+                let c = e.3 + e.4 / 2.0;
+                (*i < d.me && c < l) || (*i > d.me && c < r)
+            }).count();
+            (t != d.target).then_some(t)
+        });
+        if let Some(t) = changed {
+            info.update_value(|d| {
+                let Some(d) = d else { return };
+                d.target = t;
+                for (j, (el, ..)) in d.els.iter().enumerate() {
+                    if j == d.me {
+                        continue;
+                    }
+                    let o = if j < d.me { j } else { j - 1 };
+                    let shift = if j < d.me && o >= t {
+                        d.step
+                    } else if j > d.me && o < t {
+                        -d.step
+                    } else {
+                        0.0
+                    };
+                    set_tf(el, &if shift == 0.0 { String::new() } else { format!("translateX({shift:.1}px)") });
+                }
+            });
+            let m = info.with_value(|d| d.as_ref().and_then(|d| mark_for(d)));
+            drop_mark.set(m);
+        }
+    });
+    let _ = window_event_listener(ev::pointerup, move |_| {
+        if settling.get_value() {
+            return;
+        }
+        if info.with_value(|d| d.is_none()) {
+            press.set_value(None);
+            return;
+        }
+        settling.set_value(true);
+        // Glide the item into its slot, then apply the new order.
+        info.with_value(|d| {
+            let Some(d) = d else { return };
+            let others: Vec<_> = d.els.iter().enumerate().filter(|(i, _)| *i != d.me).map(|(_, e)| e).collect();
+            let (_, _, _, left, w) = &d.els[d.me];
+            let offset = if d.target < d.me {
+                others[d.target].3 - left
+            } else if d.target > d.me {
+                (others[d.target - 1].3 + others[d.target - 1].4) - (left + w)
+            } else {
+                0.0
+            };
+            let el = &d.els[d.me].0;
+            let _ = el.style().set_property("transition", "transform 230ms cubic-bezier(.2,.9,.25,1.15)");
+            set_tf(el, &format!("translate({offset:.1}px, 0px)"));
+        });
+        set_timeout(move || {
+            commit();
+            clear_all();
+        }, Duration::from_millis(240));
+    });
 
     // One item of the dock.
     let render_item = move |it: Item| -> AnyView {
         let key = item_key(&it);
-        let (k1, k2) = (key.clone(), key.clone());
+        let (k3, k4) = (key.clone(), key);
         let layout_index = match &it {
             Item::Slot(i, _) => Some(*i),
             Item::Running(_) => None,
@@ -485,23 +655,9 @@ pub fn Dock() -> impl IntoView {
             Item::Running(a) => DragSrc::Running(a.path.clone()),
         };
         let src_cmp = src.clone();
-        let wrap_drag_over = move |e: ev::DragEvent| {
-            e.prevent_default();
-            let Some(el) = e.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return };
-            let r = el.get_bounding_client_rect();
-            let before = (e.client_x() as f64) < r.left() + r.width() / 2.0;
-            let to = match layout_index {
-                Some(i) => if before { i } else { i + 1 },
-                None => running_index(&settings.get_untracked().layout),
-            };
-            let mark = (k1.clone(), before, to);
-            if drop_mark.get_untracked().as_ref() != Some(&mark) {
-                drop_mark.set(Some(mark));
-            }
-        };
         let content: AnyView = match it {
             Item::Slot(_, Slot::Launch) => view! {
-                <div class="dock-app dock-launch" on:click=move |e: ev::MouseEvent| { feedback(&e); call("dock_start", json!({})) }>
+                <div class="dock-app dock-launch" on:click=move |e: ev::MouseEvent| { if click_ok() { feedback(&e); call("dock_start", json!({})) } }>
                     <div class="dock-inner">
                         <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
                             <rect x="2" y="2" width="7" height="7" rx="2" /><rect x="11" y="2" width="7" height="7" rx="2" />
@@ -516,7 +672,7 @@ pub fn Dock() -> impl IntoView {
                 let w2 = widget.clone();
                 view! {
                     <div class="dock-widget"
-                        on:click=move |e: ev::MouseEvent| feedback(&e)
+                        on:click=move |e: ev::MouseEvent| if click_ok() { feedback(&e) }
                         on:contextmenu=move |e: ev::MouseEvent| {
                             e.prevent_default();
                             menu.set(Some((MenuFor::Widget(i, w2.clone()), e.client_x() as f64, e.client_y() as f64)));
@@ -540,6 +696,7 @@ pub fn Dock() -> impl IntoView {
                         class:running=move || state().map(|s| s.running).unwrap_or(false)
                         class:active=move || state2().map(|s| s.active).unwrap_or(false)
                         on:click=move |e: ev::MouseEvent| {
+                            if !click_ok() { return; }
                             feedback(&e);
                             let a = state3().unwrap_or(DockApp { id: p2.to_lowercase(), name: String::new(), path: p2.clone(),
                                 pinned: true, running: false, active: false, windows: 0 });
@@ -567,20 +724,14 @@ pub fn Dock() -> impl IntoView {
             }
         };
         view! {
-            <div class="dock-slot" draggable="true"
-                class:drop-before=move || drop_mark.with(|m| matches!(m, Some((k, true, _)) if *k == key))
-                class:drop-after=move || drop_mark.with(|m| matches!(m, Some((k, false, _)) if *k == k2))
+            <div class="dock-slot" data-key=k3 data-index=layout_index.map(|i| i.to_string()).unwrap_or_default()
                 class:dragging=move || drag_src.with(|d| d.as_ref() == Some(&src_cmp))
-                on:dragstart=move |e: ev::DragEvent| {
-                    if let Some(dt) = e.data_transfer() {
-                        let _ = dt.set_data("text/plain", "mistral-dock");
-                        dt.set_effect_allowed("move");
+                on:pointerdown=move |e: ev::PointerEvent| {
+                    if e.button() == 0 {
+                        suppress_click.set_value(false);
+                        press.set_value(Some((e.client_x() as f64, e.pointer_id(), k4.clone(), src.clone())));
                     }
-                    reset_mag();
-                    drag_src.set(Some(src.clone()));
-                }
-                on:dragover=wrap_drag_over
-                on:dragend=move |_| clear_drag()>
+                }>
                 {content}
             </div>
         }.into_any()
@@ -589,9 +740,7 @@ pub fn Dock() -> impl IntoView {
     view! {
         <div class="dock-strip">
             <div class="dock-pill" node_ref=pill_ref
-                on:mouseenter=on_enter on:mousemove=on_move on:mouseleave=move |_| leave()
-                on:dragover=|e: ev::DragEvent| e.prevent_default()
-                on:drop=on_drop>
+                on:mouseenter=on_enter on:mousemove=on_move on:mouseleave=move |_| leave()>
                 <div class="dock-shape" inner_html=move || { let (d, w, h) = shape.get(); shape_html(&d, w, h) }></div>
                 <For each=move || items(&settings.get().layout, &apps.get()) key=item_key let(it)>
                     {render_item(it)}
