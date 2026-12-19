@@ -17,7 +17,6 @@ body.ms-preview.ms-dock { background: linear-gradient(90deg,#0d0e12 0%,#1a1c22 8
   background: rgba(30, 32, 37, 0.84);
   border: 1px solid var(--ms-border);
   box-shadow: var(--ms-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  animation: dock-in var(--ms-slow) var(--ms-ease) both;
 }
 :root[data-theme="light"] .dock-pill { background: rgba(246, 247, 249, 0.86); }
 @keyframes dock-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
@@ -96,3 +95,43 @@ body.ms-preview.ms-dock { background: linear-gradient(90deg,#0d0e12 0%,#1a1c22 8
   transition: background-color var(--ms-fast) var(--ms-ease);
 }
 .dock-menu-item:hover { background: var(--ms-accent); color: #fff; }
+
+/* ---------- Click feedback: squishy icon + glass waves ---------- */
+.dock-inner { width: 100%; height: 100%; display: grid; place-items: center; transform-origin: 50% 100%; }
+.dock-inner.squish { animation: dock-squish 620ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes dock-squish {
+  0%   { transform: scale(1, 1); }
+  14%  { transform: scale(1.16, 0.78); }   /* squashed down */
+  32%  { transform: scale(0.9, 1.14); }    /* springs up */
+  50%  { transform: scale(1.06, 0.95); }
+  68%  { transform: scale(0.98, 1.03); }
+  84%  { transform: scale(1.01, 0.995); }
+  100% { transform: scale(1, 1); }
+}
+
+/* ---------- Whole bar pulses: pill + outline squish, outline waves go up ---------- */
+.dock-strip { animation: dock-in var(--ms-slow) var(--ms-ease) both; }
+.dock-pill { position: relative; animation: none; transform-origin: 50% 100%; }
+.dock-pill > * { position: relative; z-index: 1; }
+.dock-pill.pulse { animation: pill-squish 720ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes pill-squish {
+  0%   { transform: scale(1, 1);       border-color: var(--ms-border); }
+  14%  { transform: scale(1.025, 0.93); }
+  34%  { transform: scale(0.992, 1.035); }
+  54%  { transform: scale(1.006, 0.99); }
+  74%  { transform: scale(0.999, 1.003); }
+  100% { transform: scale(1, 1);       border-color: var(--ms-border); }
+}
+/* The pill's glass + outline is one SVG shape whose top edge can bulge over an icon. */
+.dock-pill { background: none !important; border-color: transparent !important; box-shadow: none !important; }
+.dock-shape {
+  position: absolute !important; z-index: 0 !important;
+  left: 0; top: -30px; overflow: visible; pointer-events: none;
+  filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.45)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+}
+.dock-shape .fill { fill: rgba(30, 32, 37, 0.86); }
+.dock-shape .edge { fill: none; stroke: rgba(255, 255, 255, 0.13); stroke-width: 1; }
+.dock-shape .shine { fill: none; stroke: rgba(255, 255, 255, 0.10); stroke-width: 1; }
+:root[data-theme="light"] .dock-shape .fill { fill: rgba(246, 247, 249, 0.88); }
+:root[data-theme="light"] .dock-shape .edge { stroke: rgba(0, 0, 0, 0.10); }
+@media (prefers-reduced-motion: reduce) { .dock-inner.squish, .dock-pill.pulse { animation: none; } }

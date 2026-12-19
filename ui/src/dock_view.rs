@@ -39,6 +39,41 @@ fn magnified(index: usize, mouse: Option<f64>) -> f64 {
     }
 }
 
+/// Spring that drives the bulge in the dock's top edge.
+#[derive(Clone, Copy, Default)]
+struct Bulge {
+    /// current bulge height (px, up), velocity, target height
+    y: f64,
+    v: f64,
+    target: f64,
+    /// current and target x (px from the pill's left edge)
+    x: f64,
+    tx: f64,
+    last: f64,
+    running: bool,
+    hovering: bool,
+}
+
+const SHAPE_TOP: f64 = 30.0; // room above the pill for the bulge
+const RADIUS: f64 = 18.0;
+const BULGE_HALF: f64 = 50.0; // half width of the bulge
+
+/// Pill outline as an SVG path, top edge bulging up by `h` around `x`.
+fn pill_path(w: f64, h_pill: f64, x: f64, h: f64) -> String {
+    let (r, y0, b) = (RADIUS, SHAPE_TOP, BULGE_HALF);
+    let x = x.clamp(r + b * 0.55, (w - r - b * 0.55).max(r + b * 0.55));
+    let h = h.max(-4.0);
+    let (bl, br) = ((x - b).max(r), (x + b).min(w - r));
+    let k = b * 0.42;
+    format!(
+        "M{r},{y0} L{bl},{y0} C{c1},{y0} {c1},{top} {x},{top} C{c2},{top} {c2},{y0} {br},{y0} \
+         L{wr},{y0} A{r},{r} 0 0 1 {w},{yr} L{w},{ybr} A{r},{r} 0 0 1 {wr},{yb} L{r},{yb} \
+         A{r},{r} 0 0 1 0,{ybr} L0,{yr} A{r},{r} 0 0 1 {r},{y0} Z",
+        c1 = x - k, c2 = x + k, top = y0 - h, wr = w - r, yr = y0 + r,
+        yb = y0 + h_pill, ybr = y0 + h_pill - r,
+    )
+}
+
 fn clock_text() -> (String, String) {
     let d = js_sys::Date::new_0();
     (
@@ -69,6 +104,12 @@ pub fn Dock() -> impl IntoView {
     let menu = RwSignal::new(None::<(DockApp, f64, f64)>);
     let clock = RwSignal::new(clock_text());
     let pill_ref = NodeRef::<Div>::new();
+    // Glass waves: (id, x, y) in CSS px of the dock window.
+    let waves = RwSignal::new(Vec::<(u32, f64, f64)>::new());
+    // (path, svg width, svg height)
+    let shape = RwSignal::new((String::new(), 0.0f64, 0.0f64));
+    let bulge = StoredValue::new(Bulge::default());
+    let wave_id = StoredValue::new(0u32);
     let menu_ref = NodeRef::<Div>::new();
 
     // ----- data -----
@@ -114,7 +155,8 @@ pub fn Dock() -> impl IntoView {
             if let Some(el) = pill_ref.get_untracked() {
                 let r = el.get_bounding_client_rect();
                 // While hovering, catch a bit more space for the magnified icons.
-                let (ex, ey) = if mouse.get_untracked().is_some() { (70.0, 40.0) } else { (0.0, 0.0) };
+                let busy = mouse.get_untracked().is_some() || !waves.with_untracked(|w| w.is_empty());
+                let (ex, ey) = if busy { (70.0, 70.0) } else { (0.0, 0.0) };
                 rects.push(json!({ "x": r.x() - ex, "y": r.y() - ey, "w": r.width() + 2.0 * ex, "h": r.height() + ey }));
             }
             if let Some(el) = menu_ref.get_untracked() {
@@ -129,10 +171,51 @@ pub fn Dock() -> impl IntoView {
     Effect::new(move |_| {
         apps.track();
         menu.track();
+        waves.track();
         report();
     });
     let _ = window_event_listener(ev::resize, move |_| report());
     let _ = window_event_listener(ev::blur, move |_| menu.set(None));
+
+    // ----- liquid edge animation -----
+    fn tick(bulge: StoredValue<Bulge>, shape: RwSignal<(String, f64, f64)>, pill_ref: NodeRef<Div>) {
+        let now = js_sys::Date::now();
+        let mut b = bulge.get_value();
+        let dt = ((now - b.last) / 1000.0).clamp(0.0, 1.0 / 30.0);
+        b.last = now;
+        b.x += (b.tx - b.x) * (dt * 16.0).min(1.0);
+        // underdamped spring: overshoots and wobbles a few times, then settles
+        let a = 320.0 * (b.target - b.y) - 11.0 * b.v;
+        b.v += a * dt;
+        b.y += b.v * dt;
+        if let Some(el) = pill_ref.get_untracked() {
+            let r = el.get_bounding_client_rect();
+            let (w, h) = (r.width(), r.height());
+            shape.set((pill_path(w, h, b.x, b.y), w, h + SHAPE_TOP));
+        }
+        let settled = b.v.abs() < 0.5 && (b.y - b.target).abs() < 0.2;
+        if b.hovering || !settled {
+            bulge.set_value(b);
+            request_animation_frame(move || tick(bulge, shape, pill_ref));
+        } else {
+            b.running = false;
+            bulge.set_value(b);
+        }
+    }
+    let animate = move || {
+        let mut b = bulge.get_value();
+        if !b.running {
+            b.running = true;
+            b.last = js_sys::Date::now();
+            bulge.set_value(b);
+            request_animation_frame(move || tick(bulge, shape, pill_ref));
+        }
+    };
+    Effect::new(move |_| {
+        apps.track();
+        animate();
+    });
+    let _ = window_event_listener(ev::resize, move |_| animate());
 
     // ----- actions -----
     let activate = move |a: DockApp| {
@@ -152,32 +235,80 @@ pub fn Dock() -> impl IntoView {
         }
     };
 
-    let on_move = move |e: ev::MouseEvent| mouse.set(Some(e.client_x() as f64 - base_left.get_value()));
+    // Squish the clicked icon and send glass waves up from it.
+    let feedback = move |e: &ev::MouseEvent| {
+        use wasm_bindgen::JsCast;
+        let Some(el) = e.current_target().and_then(|t| t.dyn_into::<web_sys::HtmlElement>().ok()) else { return };
+        if let Some(inner) = el.query_selector(".dock-inner").ok().flatten()
+            .and_then(|i| i.dyn_into::<web_sys::HtmlElement>().ok()) {
+            let _ = inner.class_list().remove_1("squish");
+            let _ = inner.offset_width(); // restart the animation
+            let _ = inner.class_list().add_1("squish");
+        }
+        // The whole bar squishes too.
+        if let Some(p) = pill_ref.get_untracked() {
+            let _ = p.class_list().remove_1("pulse");
+            let _ = p.offset_width();
+            let _ = p.class_list().add_1("pulse");
+        }
+        let r = el.get_bounding_client_rect();
+        let pill_left = pill_ref.get_untracked().map(|p| p.get_bounding_client_rect().left()).unwrap_or(0.0);
+        let (x, y) = (r.left() + r.width() / 2.0 - pill_left, 0.0);
+        bulge.update_value(|b| {
+            b.x = x;
+            b.tx = x;
+            b.v += 420.0; // kick: the edge jumps up and wobbles
+        });
+        animate();
+        let id = wave_id.get_value() + 1;
+        wave_id.set_value(id);
+        waves.update(|w| w.push((id, x, y)));
+        set_timeout(move || waves.update(|w| w.retain(|v| v.0 != id)), Duration::from_millis(1250));
+    };
+
+    let on_move = move |e: ev::MouseEvent| {
+        mouse.set(Some(e.client_x() as f64 - base_left.get_value()));
+        if let Some(p) = pill_ref.get_untracked() {
+            let px = e.client_x() as f64 - p.get_bounding_client_rect().left();
+            bulge.update_value(|b| { b.tx = px; b.target = 7.0; b.hovering = true; });
+            animate();
+        }
+    };
     let on_enter = move |e: ev::MouseEvent| {
         if let Some(el) = pill_ref.get_untracked() {
             // Remember where the first icon started before anything grows.
             base_left.set_value(el.get_bounding_client_rect().left() + 7.0);
+            let px = e.client_x() as f64 - el.get_bounding_client_rect().left();
+            bulge.update_value(|b| { b.x = px; b.tx = px; });
         }
         mouse.set(Some(e.client_x() as f64 - base_left.get_value()));
         report();
     };
     let on_leave = move |_| {
         mouse.set(None);
+        bulge.update_value(|b| { b.target = 0.0; b.hovering = false; });
+        animate();
         report();
     };
 
     view! {
         <div class="dock-strip">
             <div class="dock-pill" node_ref=pill_ref on:mouseenter=on_enter on:mousemove=on_move on:mouseleave=on_leave>
+                <svg class="dock-shape" width=move || shape.get().1 height=move || shape.get().2>
+                    <path class="fill" d=move || shape.get().0 />
+                    <path class="edge" d=move || shape.get().0 />
+                </svg>
                 <div class="dock-apps">
                     // Launch button (Launchpad comes in stage 3; for now it opens Start)
                     <div class="dock-app dock-launch"
                         style=move || { let s = magnified(0, mouse.get()); format!("width:{s}px;height:{s}px") }
-                        on:click=move |_| call("dock_start", json!({}))>
+                        on:click=move |e: ev::MouseEvent| { feedback(&e); call("dock_start", json!({})) }>
+                        <div class="dock-inner">
                         <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
                             <rect x="2" y="2" width="7" height="7" rx="2" /><rect x="11" y="2" width="7" height="7" rx="2" />
                             <rect x="2" y="11" width="7" height="7" rx="2" /><rect x="11" y="11" width="7" height="7" rx="2" />
                         </svg>
+                        </div>
                         <span class="dock-tip">{t("dock.launchpad")}</span>
                     </div>
                     <For each=move || apps.get().into_iter().enumerate() key=|(_, a)| a.id.clone() let((i, a))>
@@ -196,7 +327,7 @@ pub fn Dock() -> impl IntoView {
                                     class:running=move || state().map(|s| s.running).unwrap_or(false)
                                     class:active=move || state2().map(|s| s.active).unwrap_or(false)
                                     style=move || { let s = magnified(i + 1, mouse.get()); format!("width:{s}px;height:{s}px") }
-                                    on:click=move |_| activate(a_click.clone())
+                                    on:click=move |e: ev::MouseEvent| { feedback(&e); activate(a_click.clone()) }
                                     on:auxclick=move |e: ev::MouseEvent| if e.button() == 1 {
                                         call("dock_launch", json!({ "path": a_aux.path }))
                                     }
@@ -204,14 +335,14 @@ pub fn Dock() -> impl IntoView {
                                         e.prevent_default();
                                         menu.set(Some((a_menu.clone(), e.client_x() as f64, e.client_y() as f64)));
                                     }>
-                                    {move || {
+                                    <div class="dock-inner">{move || {
                                         let url = icons.with(|m| m.get(&id).cloned()).unwrap_or_default();
                                         if url.is_empty() {
                                             view! { <div class="ph">{initial.clone()}</div> }.into_any()
                                         } else {
                                             view! { <img src=url alt="" /> }.into_any()
                                         }
-                                    }}
+                                    }}</div>
                                     <span class="dock-tip">{name.clone()}</span>
                                 </div>
                             }
