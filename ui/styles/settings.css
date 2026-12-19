@@ -1,8 +1,8 @@
 /* Settings window */
 .ms-window { display: flex; flex-direction: column; height: 100%; }
 /* Real app: the OS blur is behind us, add the smoky tint on top */
-body.ms-native .ms-window { background: rgba(28, 30, 35, 0.74); }
-:root[data-theme="light"] body.ms-native .ms-window { background: rgba(246, 247, 249, 0.8); }
+body.ms-native .ms-window { background: var(--ms-themed-glass); }
+
 
 .ms-titlebar {
   height: 40px; flex: none;
@@ -52,3 +52,37 @@ body.ms-native .ms-window { background: rgba(28, 30, 35, 0.74); }
 .ms-hero-name { font-family: var(--ms-font-display); font-size: 22px; font-weight: 700; }
 
 .ms-soon-box { color: var(--ms-text-2); line-height: 1.55; }
+
+/* Themes */
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.theme-card { border-radius: var(--ms-radius); padding: 6px; cursor: pointer; border: 2px solid transparent;
+  transition: border-color var(--ms-fast) var(--ms-ease), background-color var(--ms-fast) var(--ms-ease); }
+.theme-card:hover { background: var(--ms-raised); }
+.theme-card.on { border-color: var(--ms-accent); }
+.theme-preview { height: 82px; border-radius: 8px; position: relative; overflow: hidden; border: 1px solid var(--ms-border); }
+.theme-mini { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px 6px;
+  border-radius: 7px; border: 1px solid rgba(255,255,255,.12); }
+.theme-mini i { width: 12px; height: 12px; border-radius: 3px; background: rgba(255,255,255,.35); }
+.theme-name { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 7px 2px 2px; font-weight: 600; font-size: var(--ms-text-sm); }
+.theme-actions { display: flex; gap: 6px; }
+.ms-link-btn { border: none; background: none; padding: 0; color: var(--ms-accent); font: inherit; font-size: var(--ms-text-xs); font-weight: 600; cursor: pointer; }
+.ms-link-btn.danger { color: var(--ms-red); }
+.add-box { display: grid; place-items: center; font-size: 28px; color: var(--ms-text-2); background: var(--ms-raised); border-style: dashed; }
+.ms-color { width: 34px; height: 26px; padding: 0; border: 1px solid var(--ms-border); border-radius: 6px; background: none; cursor: pointer; }
+.ms-color::-webkit-color-swatch-wrapper { padding: 2px; }
+.ms-color::-webkit-color-swatch { border: none; border-radius: 4px; }
+.ms-range { width: 180px; accent-color: var(--ms-accent); }
+.ms-editor-btns { display: flex; justify-content: flex-end; gap: 8px; padding-top: 10px; }
+
+/* Widgets page */
+.wl-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.wl-item { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 999px;
+  background: var(--ms-raised-hover); border: 1px solid var(--ms-border); font-weight: 600; font-size: var(--ms-text-sm); }
+.wg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.wg-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--ms-radius);
+  background: var(--ms-raised); border: 1px solid var(--ms-border); }
+.wg-icon { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 18px;
+  background: var(--ms-accent-soft); color: var(--ms-accent); }
+.wg-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wg-text small { color: var(--ms-text-2); font-size: var(--ms-text-xs); }
+.ms-sub-title { margin: 16px 0 4px; }

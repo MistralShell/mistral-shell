@@ -10,13 +10,13 @@ body.ms-preview .fly-root { position: static; width: 640px; height: 400px; }
   display: flex; flex-direction: column;
   padding: 14px 16px;
   border-radius: var(--ms-radius-lg);
-  background: rgba(30, 32, 37, 0.9);
+  background: var(--ms-themed-glass);
   border: 1px solid var(--ms-border);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   animation: fly-in var(--ms-slow) var(--ms-ease) both;
 }
 .fly-panel + .fly-panel { animation-delay: 40ms; }
-:root[data-theme="light"] .fly-panel { background: rgba(248, 248, 250, 0.94); }
+
 @keyframes fly-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 .fly-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }

@@ -70,3 +70,40 @@
 @media (prefers-reduced-motion: reduce) {
   :root { --ms-fast: 0ms; --ms-normal: 0ms; --ms-slow: 0ms; }
 }
+
+/* Theme variables (set from Rust by themes::apply) */
+@property --ms-dx1 { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --ms-dy1 { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --ms-dx2 { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --ms-dy2 { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --ms-dx3 { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --ms-dy3 { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --ms-dx4 { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --ms-dy4 { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+:root {
+  --ms-base-rgb: 32, 33, 36;
+  --ms-dock-rgb: 32, 33, 36;
+  --ms-panel-rgb: 32, 33, 36;
+  --ms-speed: 1;
+  --ms-glow1: rgba(30, 142, 62, .42);
+  --ms-glow2: rgba(249, 171, 0, .42);
+  --ms-glow3: rgba(161, 66, 244, .42);
+  --ms-glow4: rgba(66, 133, 244, .42);
+  /* glows: base colour + soft coloured light at the edges, slowly drifting */
+  --ms-glows:
+    radial-gradient(55% 90% at calc(0% + var(--ms-dx1)) calc(0% + var(--ms-dy1)), var(--ms-glow1), transparent 70%),
+    radial-gradient(45% 80% at calc(50% + var(--ms-dx2)) calc(0% + var(--ms-dy2)), var(--ms-glow2), transparent 70%),
+    radial-gradient(55% 90% at calc(100% + var(--ms-dx3)) calc(0% + var(--ms-dy3)), var(--ms-glow3), transparent 70%),
+    radial-gradient(60% 100% at calc(100% + var(--ms-dx4)) calc(100% + var(--ms-dy4)), var(--ms-glow4), transparent 70%);
+  --ms-themed-glass: var(--ms-glows), rgba(var(--ms-panel-rgb), 0.9);
+  --ms-dock-glass: var(--ms-glows), rgba(var(--ms-dock-rgb), 0.88);
+  animation: ms-drift calc(16s / var(--ms-speed)) ease-in-out infinite alternate;
+}
+:root[data-anim="off"] { animation: none; }
+@keyframes ms-drift {
+  0%   { --ms-dx1: 0%;   --ms-dy1: 0%;   --ms-dx2: 0%;   --ms-dy2: 0%;   --ms-dx3: 0%;   --ms-dy3: 0%;   --ms-dx4: 0%;   --ms-dy4: 0%; }
+  33%  { --ms-dx1: 22%;  --ms-dy1: 35%;  --ms-dx2: -18%; --ms-dy2: 25%;  --ms-dx3: -25%; --ms-dy3: 30%;  --ms-dx4: -20%; --ms-dy4: -30%; }
+  66%  { --ms-dx1: 8%;   --ms-dy1: 60%;  --ms-dx2: 20%;  --ms-dy2: 10%;  --ms-dx3: -8%;  --ms-dy3: 55%;  --ms-dx4: -45%; --ms-dy4: -10%; }
+  100% { --ms-dx1: 35%;  --ms-dy1: 15%;  --ms-dx2: -5%;  --ms-dy2: 40%;  --ms-dx3: -35%; --ms-dy3: 10%;  --ms-dx4: -10%; --ms-dy4: -45%; }
+}
+@media (prefers-reduced-motion: reduce) { :root { animation: none; } }

@@ -18,8 +18,40 @@ pub struct Settings {
     pub dock_enabled: bool,
     /// Keep maximized windows above the dock.
     pub dock_reserve: bool,
-    /// Apps pinned to the dock, in order.
+    /// Apps pinned to the dock, in order (kept in sync with `layout`).
     pub pinned: Vec<PinnedApp>,
+    /// Everything in the dock, in order: launch button, apps, widgets, separators.
+    pub layout: Vec<Slot>,
+    /// Active theme id (built-in or custom).
+    pub theme_id: String,
+    /// Themes the user made.
+    pub custom_themes: Vec<Theme>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Slot {
+    Launch,
+    App { path: String },
+    Widget { widget: String },
+    Separator,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Theme {
+    pub id: String,
+    pub name: String,
+    /// Glass base colour (hex)
+    pub base: String,
+    pub accent: String,
+    /// Four glow colours: top-left, top, top-right, bottom-right (hex)
+    pub glows: Vec<String>,
+    /// Glow strength 0..1
+    pub glow: f64,
+    pub light: bool,
+    /// Extra per-element colours and animation options (kept as-is).
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,6 +85,9 @@ impl Default for Settings {
             dock_enabled: true,
             dock_reserve: true,
             pinned: default_pins(),
+            layout: Vec::new(),
+            theme_id: "aurora".into(),
+            custom_themes: Vec::new(),
         }
     }
 }
@@ -74,5 +109,32 @@ impl Settings {
         if let Ok(text) = serde_json::to_string_pretty(self) {
             let _ = std::fs::write(file(), text);
         }
+    }
+}
+
+impl Settings {
+    /// Make sure there is a layout (older settings files only had `pinned`).
+    pub fn ensure_layout(&mut self) {
+        if self.layout.is_empty() {
+            let mut l = vec![Slot::Launch];
+            l.extend(self.pinned.iter().map(|p| Slot::App { path: p.path.clone() }));
+            l.push(Slot::Separator);
+            l.push(Slot::Widget { widget: "media".into() });
+            l.push(Slot::Widget { widget: "clock".into() });
+            self.layout = l;
+        }
+        self.sync_pinned();
+    }
+
+    /// `pinned` = the app slots of the layout.
+    pub fn sync_pinned(&mut self) {
+        self.pinned = self
+            .layout
+            .iter()
+            .filter_map(|s| match s {
+                Slot::App { path } => Some(PinnedApp { name: String::new(), path: path.clone() }),
+                _ => None,
+            })
+            .collect();
     }
 }

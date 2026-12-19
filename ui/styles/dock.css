@@ -42,7 +42,7 @@ body.ms-preview.ms-dock { background: linear-gradient(90deg,#0d0e12 0%,#1a1c22 8
 .dock-app::after {
   content: ""; position: absolute; left: 50%; bottom: -5px;
   width: 4px; height: 4px; margin-left: -2px; border-radius: 2px;
-  background: var(--ms-text-2); opacity: 0;
+  background: var(--ms-dot, var(--ms-text-2)); opacity: 0;
   transition: opacity var(--ms-normal) var(--ms-ease), width var(--ms-normal) var(--ms-ease), margin var(--ms-normal) var(--ms-ease), background-color var(--ms-normal) var(--ms-ease);
 }
 .dock-app.running::after { opacity: 1; }
@@ -71,7 +71,7 @@ body.ms-preview.ms-dock { background: linear-gradient(90deg,#0d0e12 0%,#1a1c22 8
   display: flex; align-items: center; gap: 10px;
   height: 44px; padding: 0 14px; flex: none;
   border-radius: 12px;
-  background: var(--ms-raised); border: 1px solid var(--ms-border);
+  background: var(--ms-chip, var(--ms-raised)); border: 1px solid var(--ms-border);
   white-space: nowrap; cursor: default;
   transition: background-color var(--ms-fast) var(--ms-ease);
 }
@@ -129,9 +129,51 @@ body.ms-preview.ms-dock { background: linear-gradient(90deg,#0d0e12 0%,#1a1c22 8
   left: 0; top: -30px; overflow: visible; pointer-events: none;
   filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.45)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
 }
-.dock-shape .fill { fill: rgba(30, 32, 37, 0.86); }
-.dock-shape .edge { fill: none; stroke: rgba(255, 255, 255, 0.13); stroke-width: 1; }
+.dock-shape .fill { fill: rgba(var(--ms-base-rgb), 0.88); }
+.dock-shape .edge { fill: none; stroke: var(--ms-edge, rgba(255, 255, 255, 0.13)); stroke-width: 1; }
+.dock-glass { position: absolute; left: 0; top: 0; background: var(--ms-dock-glass); }
 .dock-shape .shine { fill: none; stroke: rgba(255, 255, 255, 0.10); stroke-width: 1; }
-:root[data-theme="light"] .dock-shape .fill { fill: rgba(246, 247, 249, 0.88); }
+
 :root[data-theme="light"] .dock-shape .edge { stroke: rgba(0, 0, 0, 0.10); }
 @media (prefers-reduced-motion: reduce) { .dock-inner.squish, .dock-pill.pulse { animation: none; } }
+
+/* ---------- Widgets ---------- */
+.w-stat { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; width: 92px; padding: 0 11px; }
+.w-stat-top { display: flex; justify-content: space-between; align-items: baseline; }
+.w-stat-top small { display: inline; }
+.w-stat .ms-bar { height: 4px; }
+.w-stat .w-sub { margin-top: -1px; font-size: 10px; }
+.w-stat:has(.w-sub) { gap: 3px; }
+.w-net { flex-direction: column; align-items: stretch; justify-content: center; gap: 1px; width: 96px; padding: 0 11px; }
+.w-net > div { display: flex; justify-content: space-between; gap: 6px; }
+.w-net small { display: inline; }
+.w-net b { font-size: var(--ms-text-sm); }
+
+.w-media { width: 250px; gap: 10px; padding: 0 8px 0 6px; }
+.w-art { width: 34px; height: 34px; flex: none; border-radius: 8px; overflow: hidden;
+  background: var(--ms-raised-active); display: grid; place-items: center; color: var(--ms-text-2); }
+.w-art img { width: 100%; height: 100%; object-fit: cover; }
+.w-media-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.w-media-text b, .w-media-text > small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--ms-text-sm); }
+.w-media-text > small { font-size: 10px; }
+.w-progress { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.w-progress .ms-bar { flex: 1; height: 3px; }
+.w-progress small { font-size: 9px; color: var(--ms-text-3); width: 26px; text-align: right; }
+.w-media.idle .w-progress { visibility: hidden; }
+.w-media.spotify .w-art { box-shadow: 0 0 0 1px rgba(30, 215, 96, .35); }
+.w-controls { display: flex; gap: 2px; flex: none; }
+.w-controls button { width: 26px; height: 26px; border: none; border-radius: 50%; background: transparent; color: var(--ms-text);
+  display: grid; place-items: center; cursor: pointer; transition: background-color var(--ms-fast) var(--ms-ease), transform var(--ms-fast) var(--ms-ease); }
+.w-controls button:hover { background: var(--ms-raised-hover); }
+.w-controls button:active { transform: scale(.9); }
+.w-controls button.play { background: var(--ms-raised-active); }
+
+/* ---------- Drag to reorder ---------- */
+.dock-slot { flex: none; transition: margin var(--ms-normal) var(--ms-ease), opacity var(--ms-normal) var(--ms-ease); }
+.dock-slot.drop-before { margin-left: 30px; }
+.dock-slot.drop-after { margin-right: 30px; }
+.dock-slot.dragging { opacity: .35; }
+.dock-sep { margin: 0 2px 7px; }
+
+.dock-widget { cursor: default; }
+.dock-widget .dock-inner { display: block; }

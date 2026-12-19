@@ -151,11 +151,20 @@ pub fn dock_pin(path: String, pin: bool, app: AppHandle) -> Vec<DockApp> {
         let state = app.state::<AppState>();
         let mut s = state.settings.lock().unwrap();
         let id = path.to_lowercase();
-        s.pinned.retain(|p| p.path.to_lowercase() != id);
+        s.layout.retain(|x| !matches!(x, crate::settings::Slot::App { path } if path.to_lowercase() == id));
         if pin {
-            s.pinned.push(PinnedApp { name: String::new(), path });
+            // after the last app (or after the launch button)
+            let at = s
+                .layout
+                .iter()
+                .rposition(|x| matches!(x, crate::settings::Slot::App { .. } | crate::settings::Slot::Launch))
+                .map(|i| i + 1)
+                .unwrap_or(0);
+            s.layout.insert(at, crate::settings::Slot::App { path });
         }
+        s.sync_pinned();
         s.save();
+        let _ = app.emit("settings-changed", s.clone());
     }
     let st = build_state(&pinned(&app));
     let _ = app.emit_to("dock", "dock-changed", &st);

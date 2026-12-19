@@ -76,3 +76,11 @@ pub fn set_dock(enabled: bool, reserve: bool, app: AppHandle, state: State<AppSt
     }
     out
 }
+
+/// Open the settings window on a page (e.g. "widgets" from the dock menu).
+#[tauri::command]
+pub fn open_settings_page(page: String, app: AppHandle) {
+    use tauri::Emitter;
+    crate::shell_windows::open_settings(&app);
+    let _ = app.emit_to("settings", "settings-page", page);
+}

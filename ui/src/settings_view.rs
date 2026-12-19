@@ -6,26 +6,13 @@ use crate::icons::{icon, logo};
 use crate::tauri::{self, invoke};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SettingsData {
-    pub hide_taskbar: bool,
-    pub autostart: bool,
-    pub theme: String,
-    pub accent: String,
-    #[serde(default = "yes")]
-    pub dock_enabled: bool,
-    #[serde(default = "yes")]
-    pub dock_reserve: bool,
-    #[serde(default)]
-    pub pinned: Vec<serde_json::Value>,
-}
-
-fn yes() -> bool {
-    true
-}
+pub use crate::model::SettingsData;
+use crate::model::{Slot, Theme};
+use crate::themes;
+use crate::widgets::CATALOG;
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct SystemInfo {
@@ -41,15 +28,11 @@ const NAV: &[(&str, &str, bool)] = &[
     ("dock", "nav.dock", true),
     ("bar", "nav.bar", false),
     ("launchpad", "nav.launchpad", false),
-    ("widgets", "nav.widgets", false),
+    ("widgets", "nav.widgets", true),
     ("music", "nav.music", false),
     ("windows", "nav.windows", false),
-    ("appearance", "nav.appearance", true),
+    ("themes", "nav.themes", true),
     ("about", "nav.about", true),
-];
-
-const ACCENTS: &[&str] = &[
-    "#3b82f6", "#8b5cf6", "#ec4899", "#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#8e8e93",
 ];
 
 /// Send a setting change to the backend; in the browser preview just change it locally.
@@ -69,13 +52,9 @@ fn change(settings: RwSignal<SettingsData>, cmd: &'static str, args: serde_json:
 #[component]
 pub fn SettingsWindow() -> impl IntoView {
     let page = RwSignal::new("general");
-    let settings = RwSignal::new(SettingsData {
-        theme: "dark".into(),
-        accent: "#3b82f6".into(),
-        dock_enabled: true,
-        dock_reserve: true,
-        ..Default::default()
-    });
+    let settings = RwSignal::new(SettingsData::default());
+    // Theme being edited (previewed live), None = use the saved one.
+    let editing = RwSignal::new(None::<Theme>);
     let sys = RwSignal::new(SystemInfo {
         os: "Windows 10".into(),
         build: 19045,
@@ -97,8 +76,14 @@ pub fn SettingsWindow() -> impl IntoView {
     }
 
     Effect::new(move |_| {
-        let s = settings.get();
-        crate::theme::apply(&s.theme, &s.accent);
+        let theme = editing.get().unwrap_or_else(|| themes::resolve(&settings.get()));
+        themes::apply(&theme);
+    });
+    // "Add widgets…" in the dock opens this window on a page.
+    tauri::listen("settings-page", move |p: String| {
+        if let Some(n) = NAV.iter().find(|n| n.0 == p) {
+            page.set(n.0);
+        }
     });
 
     view! {
@@ -128,7 +113,8 @@ pub fn SettingsWindow() -> impl IntoView {
                     {move || match page.get() {
                         "general" => view! { <GeneralPage settings sys /> }.into_any(),
                         "dock" => view! { <DockPage settings /> }.into_any(),
-                        "appearance" => view! { <AppearancePage settings /> }.into_any(),
+                        "themes" => view! { <ThemesPage settings editing /> }.into_any(),
+                        "widgets" => view! { <WidgetsPage settings /> }.into_any(),
                         "about" => view! { <AboutPage sys /> }.into_any(),
                         other => view! { <SoonPage id=other /> }.into_any(),
                     }}
@@ -202,38 +188,220 @@ fn DockPage(settings: RwSignal<SettingsData>) -> impl IntoView {
 }
 
 #[component]
-fn AppearancePage(settings: RwSignal<SettingsData>) -> impl IntoView {
-    let set_look = move |theme: String, accent: String| {
-        let (th, ac) = (theme.clone(), accent.clone());
-        change(settings, "set_appearance", json!({ "theme": theme, "accent": accent }),
-            move |s| { s.theme = th; s.accent = ac; });
+fn ThemesPage(settings: RwSignal<SettingsData>, editing: RwSignal<Option<Theme>>) -> impl IntoView {
+    let pick = move |id: String| {
+        let local = id.clone();
+        change(settings, "set_theme", json!({ "id": id }), move |s| s.theme_id = local);
+    };
+    let new_id = || format!("custom-{}", js_sys::Date::now() as u64);
+    let card = move |th: Theme, custom: bool| {
+        let id = th.id.clone();
+        let id2 = th.id.clone();
+        let id3 = th.id.clone();
+        let th_edit = th.clone();
+        let th_copy = th.clone();
+        view! {
+            <div class="theme-card" class:on=move || settings.get().theme_id == id on:click=move |_| pick(id2.clone())>
+                <div class="theme-preview" style=themes::preview_css(&th)>
+                    <div class="theme-mini" style=format!("background:{}", themes::rgba(&th.base, 0.85))>
+                        <i style=format!("background:{}", th.accent)></i><i></i><i></i>
+                    </div>
+                </div>
+                <div class="theme-name">
+                    <span>{th.name.clone()}</span>
+                    {if custom {
+                        view! {
+                            <span class="theme-actions">
+                                <button class="ms-link-btn" on:click=move |e| { e.stop_propagation(); editing.set(Some(th_edit.clone())) }>{t("themes.edit")}</button>
+                                <button class="ms-link-btn danger" on:click=move |e| {
+                                    e.stop_propagation();
+                                    let id = id3.clone();
+                                    let local = id.clone();
+                                    change(settings, "delete_theme", json!({ "id": id }), move |s| s.custom_themes.retain(|t| t.id != local));
+                                }>{t("themes.delete")}</button>
+                            </span>
+                        }.into_any()
+                    } else {
+                        view! {
+                            <button class="ms-link-btn" on:click=move |e| {
+                                e.stop_propagation();
+                                let mut c = th_copy.clone();
+                                c.id = new_id();
+                                c.name = format!("{} 2", c.name);
+                                editing.set(Some(c));
+                            }>{t("themes.copy")}</button>
+                        }.into_any()
+                    }}
+                </div>
+            </div>
+        }
     };
     view! {
         <div>
-            <h1 class="ms-page-title">{t("nav.appearance")}</h1>
-            <p class="ms-page-sub">{t("appearance.sub")}</p>
+            <h1 class="ms-page-title">{t("nav.themes")}</h1>
+            <p class="ms-page-sub">{t("themes.sub")}</p>
         </div>
-        <Card title=t("card.theme")>
-            <Row label=t("theme")>
-                <div class="ms-segment">
-                    {["dark", "light"].into_iter().map(|mode| view! {
-                        <button class:on=move || settings.get().theme == mode
-                            on:click=move |_| set_look(mode.into(), settings.get_untracked().accent)>
-                            {t(mode)}
-                        </button>
-                    }).collect_view()}
-                </div>
-            </Row>
-            <Row label=t("accent")>
-                <div class="ms-swatches">
-                    {ACCENTS.iter().map(|&c| view! {
-                        <span class="ms-swatch" style=format!("background:{c}")
-                            class:on=move || settings.get().accent == c
-                            on:click=move |_| set_look(settings.get_untracked().theme, c.into())></span>
-                    }).collect_view()}
-                </div>
-            </Row>
+        {move || editing.get().map(|_| view! { <ThemeEditor settings editing /> })}
+        <Card title=t("themes.builtin")>
+            <div class="theme-grid">
+                {themes::builtin().into_iter().map(|th| card(th, false)).collect_view()}
+            </div>
         </Card>
+        <Card title=t("themes.mine")>
+            <div class="theme-grid">
+                {move || settings.get().custom_themes.into_iter().map(|th| card(th, true)).collect_view()}
+                <div class="theme-card add" on:click=move |_| {
+                    let mut c = themes::resolve(&settings.get_untracked());
+                    c.id = new_id();
+                    c.name = if crate::i18n::is_polish() { "Mój motyw".into() } else { "My theme".into() };
+                    editing.set(Some(c));
+                }>
+                    <div class="theme-preview add-box">"+"</div>
+                    <div class="theme-name"><span>{t("themes.new")}</span></div>
+                </div>
+            </div>
+        </Card>
+    }
+}
+
+#[component]
+fn ThemeEditor(settings: RwSignal<SettingsData>, editing: RwSignal<Option<Theme>>) -> impl IntoView {
+    let field = move |f: fn(&mut Theme, String)| move |e: leptos::ev::Event| {
+        let v = event_target_value(&e);
+        editing.update(|t| if let Some(t) = t { f(t, v) });
+    };
+    let get = move |f: fn(&Theme) -> String| move || editing.get().map(|t| f(&t)).unwrap_or_default();
+    let save = move |_| {
+        if let Some(th) = editing.get_untracked() {
+            let local = th.clone();
+            change(settings, "save_theme", json!({ "theme": th }), move |s| {
+                s.theme_id = local.id.clone();
+                if let Some(x) = s.custom_themes.iter_mut().find(|x| x.id == local.id) { *x = local; } else { s.custom_themes.push(local); }
+            });
+        }
+        editing.set(None);
+    };
+    view! {
+        <Card title=t("themes.editor")>
+            <Row label=t("themes.name")>
+                <input class="ms-input" type="text" prop:value=get(|t| t.name.clone()) on:input=field(|t, v| t.name = v) />
+            </Row>
+            <Row label=t("themes.base")>
+                <input class="ms-color" type="color" prop:value=get(|t| t.base.clone()) on:input=field(|t, v| t.base = v) />
+            </Row>
+            <Row label=t("themes.accent")>
+                <input class="ms-color" type="color" prop:value=get(|t| t.accent.clone()) on:input=field(|t, v| t.accent = v) />
+            </Row>
+            <Row label=t("themes.glows")>
+                <div class="ms-swatches">
+                    <input class="ms-color" type="color" prop:value=get(|t| t.glows.first().cloned().unwrap_or_default()) on:input=field(|t, v| { t.glows.resize(4, "#000000".into()); t.glows[0] = v; }) />
+                    <input class="ms-color" type="color" prop:value=get(|t| t.glows.get(1).cloned().unwrap_or_default()) on:input=field(|t, v| { t.glows.resize(4, "#000000".into()); t.glows[1] = v; }) />
+                    <input class="ms-color" type="color" prop:value=get(|t| t.glows.get(2).cloned().unwrap_or_default()) on:input=field(|t, v| { t.glows.resize(4, "#000000".into()); t.glows[2] = v; }) />
+                    <input class="ms-color" type="color" prop:value=get(|t| t.glows.get(3).cloned().unwrap_or_default()) on:input=field(|t, v| { t.glows.resize(4, "#000000".into()); t.glows[3] = v; }) />
+                </div>
+            </Row>
+            <Row label=t("themes.strength")>
+                <input class="ms-range" type="range" min="0" max="0.8" step="0.01"
+                    prop:value=get(|t| t.glow.to_string()) on:input=field(|t, v| t.glow = v.parse().unwrap_or(t.glow)) />
+            </Row>
+            <Row label=t("themes.light")>
+                <Toggle value=Signal::derive(move || editing.get().map(|t| t.light).unwrap_or(false))
+                    on_change=move |v: bool| editing.update(|t| if let Some(t) = t { t.light = v }) />
+            </Row>
+            <h3 class="ms-card-title ms-sub-title">{t("themes.details")}</h3>
+            <Row label=t("themes.animate") hint=t("themes.animate.hint")>
+                <Toggle value=Signal::derive(move || editing.get().map(|t| t.animate).unwrap_or(true))
+                    on_change=move |v: bool| editing.update(|t| if let Some(t) = t { t.animate = v }) />
+            </Row>
+            <Row label=t("themes.speed")>
+                <input class="ms-range" type="range" min="0.3" max="3" step="0.1"
+                    prop:value=get(|t| t.speed.to_string()) on:input=field(|t, v| t.speed = v.parse().unwrap_or(t.speed)) />
+            </Row>
+            <ColorRow label=t("themes.c.dock") editing get=|t| t.dock.clone() set=|t, v| t.dock = v />
+            <ColorRow label=t("themes.c.panel") editing get=|t| t.panel.clone() set=|t, v| t.panel = v />
+            <ColorRow label=t("themes.c.chip") editing get=|t| t.chip.clone() set=|t, v| t.chip = v />
+            <ColorRow label=t("themes.c.text") editing get=|t| t.text.clone() set=|t, v| t.text = v />
+            <ColorRow label=t("themes.c.edge") editing get=|t| t.edge.clone() set=|t, v| t.edge = v />
+            <ColorRow label=t("themes.c.dot") editing get=|t| t.dot.clone() set=|t, v| t.dot = v />
+            <div class="ms-editor-btns">
+                <button class="ms-btn" on:click=move |_| editing.set(None)>{t("themes.cancel")}</button>
+                <button class="ms-btn primary" on:click=save>{t("themes.save")}</button>
+            </div>
+        </Card>
+    }
+}
+
+/// One optional per-element colour: colour picker + "auto" reset.
+#[component]
+fn ColorRow(
+    label: &'static str,
+    editing: RwSignal<Option<Theme>>,
+    get: fn(&Theme) -> String,
+    set: fn(&mut Theme, String),
+) -> impl IntoView {
+    let value = move || editing.get().map(|t| get(&t)).unwrap_or_default();
+    view! {
+        <Row label=label>
+            <span class="ms-chip" class:accent=move || value().is_empty()>
+                {move || if value().is_empty() { t("themes.auto").to_string() } else { value() }}
+            </span>
+            <input class="ms-color" type="color"
+                prop:value=move || { let v = value(); if v.is_empty() { "#808080".to_string() } else { v } }
+                on:input=move |e| { let v = event_target_value(&e); editing.update(|t| if let Some(t) = t { set(t, v) }); } />
+            <button class="ms-link-btn" on:click=move |_| editing.update(|t| if let Some(t) = t { set(t, String::new()) })>
+                {t("themes.reset")}
+            </button>
+        </Row>
+    }
+}
+
+#[component]
+fn WidgetsPage(settings: RwSignal<SettingsData>) -> impl IntoView {
+    view! {
+        <div>
+            <h1 class="ms-page-title">{t("nav.widgets")}</h1>
+            <p class="ms-page-sub">{t("widgets.sub")}</p>
+        </div>
+        <Card title=t("widgets.in_dock")>
+            <div class="wl-list">
+                {move || settings.get().layout.into_iter().enumerate().filter_map(|(i, slot)| {
+                    let label = match &slot {
+                        Slot::Widget { widget } => crate::widgets::info(widget).map(|w| t(w.name)).unwrap_or("?"),
+                        Slot::Separator => t("widgets.sep"),
+                        _ => return None,
+                    };
+                    Some(view! {
+                        <div class="wl-item">
+                            <span>{label}</span>
+                            <button class="fly-iconbtn" on:click=move |_| change(settings, "layout_remove", json!({ "index": i }),
+                                move |s| { if i < s.layout.len() { s.layout.remove(i); } })>
+                                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+                            </button>
+                        </div>
+                    })
+                }).collect_view()}
+            </div>
+        </Card>
+        <Card title=t("widgets.add")>
+            <div class="wg-grid">
+                {CATALOG.iter().map(|w| {
+                    let id = w.id;
+                    view! {
+                        <div class="wg-card">
+                            <div class="wg-icon">{w.icon}</div>
+                            <div class="wg-text"><b>{t(w.name)}</b><small>{t(w.desc)}</small></div>
+                            <button class="ms-btn" on:click=move |_| change(settings, "layout_add_widget", json!({ "widget": id }),
+                                move |s| s.layout.push(Slot::Widget { widget: id.into() }))>{t("widgets.add_btn")}</button>
+                        </div>
+                    }
+                }).collect_view()}
+            </div>
+        </Card>
+        <div>
+            <button class="ms-btn" on:click=move |_| change(settings, "layout_reset", json!({}), |s| s.layout = SettingsData::default().layout)>
+                {t("widgets.reset")}
+            </button>
+        </div>
     }
 }
 

@@ -6,9 +6,12 @@ mod components;
 mod dock_view;
 mod i18n;
 mod icons;
+mod model;
 mod settings_view;
 mod tauri;
 mod theme;
+mod themes;
+mod widgets;
 
 use leptos::prelude::*;
 
@@ -33,11 +36,27 @@ fn App() -> impl IntoView {
         }
         "flyout" | "calendar" => {
             theme::body_class("ms-flyout");
+            follow_theme();
             view! { <calendar_view::CalendarFlyout /> }.into_any()
         }
         // Next stages add: "bar", "launchpad", "flyout", "widgets"...
         _ => view! { <settings_view::SettingsWindow /> }.into_any(),
     }
+}
+
+/// Keep this window in the active theme.
+fn follow_theme() {
+    use crate::model::SettingsData;
+    if !tauri::is_tauri() {
+        themes::apply(&themes::resolve(&SettingsData::default()));
+        return;
+    }
+    leptos::task::spawn_local(async {
+        if let Ok(s) = tauri::invoke::<SettingsData>("get_settings", ()).await {
+            themes::apply(&themes::resolve(&s));
+        }
+    });
+    tauri::listen("settings-changed", |s: SettingsData| themes::apply(&themes::resolve(&s)));
 }
 
 fn main() {

@@ -1,7 +1,10 @@
-//! The dock (variant A): launch button + apps with magnification + widget chips.
+//! The dock: one glass bar with apps AND widgets in any order (drag to rearrange).
+//! The top edge is a live SVG shape that bulges over the hovered icon.
 
 use crate::i18n::t;
+use crate::model::{SettingsData, Slot};
 use crate::tauri::{self, invoke};
+use crate::widgets::{self, WidgetData};
 use leptos::ev;
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -10,6 +13,7 @@ use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
 use std::time::Duration;
+use wasm_bindgen::JsCast;
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct DockApp {
@@ -22,31 +26,25 @@ pub struct DockApp {
     pub windows: usize,
 }
 
-const BASE: f64 = 44.0; // icon size
-const GAP: f64 = 8.0;
-const GROW: f64 = 12.0; // extra px for the icon under the cursor
-const REACH: f64 = 100.0; // how far the magnification spreads
+// ---------- magnification ----------
+const BASE: f64 = 44.0;
+const GROW: f64 = 12.0;
+const REACH: f64 = 100.0;
 
-fn magnified(index: usize, mouse: Option<f64>) -> f64 {
-    let Some(x) = mouse else { return BASE };
-    let center = index as f64 * (BASE + GAP) + BASE / 2.0;
-    let d = (x - center).abs();
+fn magnified_size(d: f64) -> f64 {
     if d >= REACH {
         BASE
     } else {
-        let f = ((d / REACH * std::f64::consts::PI).cos() + 1.0) / 2.0; // smooth bell
-        BASE + GROW * f
+        BASE + GROW * ((d / REACH * std::f64::consts::PI).cos() + 1.0) / 2.0
     }
 }
 
-/// Spring that drives the bulge in the dock's top edge.
+// ---------- liquid top edge ----------
 #[derive(Clone, Copy, Default)]
 struct Bulge {
-    /// current bulge height (px, up), velocity, target height
     y: f64,
     v: f64,
     target: f64,
-    /// current and target x (px from the pill's left edge)
     x: f64,
     tx: f64,
     last: f64,
@@ -54,41 +52,35 @@ struct Bulge {
     hovering: bool,
 }
 
-const SHAPE_TOP: f64 = 30.0; // room above the pill for the bulge
-const RADIUS: f64 = 18.0;
-const BULGE_HALF: f64 = 50.0; // half width of the bulge
-
-/// A small wave running along the top edge after a click.
 #[derive(Clone, Copy)]
 struct Ripple {
     x0: f64,
     dir: f64,
     amp: f64,
-    born: f64,  // ms timestamp when it starts
+    born: f64,
 }
-const RIPPLE_LIFE: f64 = 900.0; // ms
-const RIPPLE_SPEED: f64 = 0.16; // px per ms
 
-/// Height of a ripple at `now` and its x position.
+const SHAPE_TOP: f64 = 30.0;
+const RADIUS: f64 = 18.0;
+const BULGE_HALF: f64 = 50.0;
+const RIPPLE_LIFE: f64 = 900.0;
+const RIPPLE_SPEED: f64 = 0.16;
+
 fn ripple_state(r: &Ripple, now: f64) -> Option<(f64, f64)> {
     let t = now - r.born;
-    if t < 0.0 || t > RIPPLE_LIFE {
+    if !(0.0..=RIPPLE_LIFE).contains(&t) {
         return None;
     }
     let p = t / RIPPLE_LIFE;
-    let h = r.amp * (std::f64::consts::PI * p).sin() * (1.0 - p * 0.5);
-    Some((r.x0 + r.dir * RIPPLE_SPEED * t, h))
+    Some((r.x0 + r.dir * RIPPLE_SPEED * t, r.amp * (std::f64::consts::PI * p).sin() * (1.0 - p * 0.5)))
 }
 
-/// Pill outline as an SVG path. The top edge is the sum of soft bumps:
-/// the main bulge at `x` (height `h`) plus the running ripples.
 fn pill_path(w: f64, h_pill: f64, x: f64, h: f64, ripples: &[(f64, f64)]) -> String {
     let (r, y0) = (RADIUS, SHAPE_TOP);
     let bump = |d: f64, sigma: f64| (-(d / sigma) * (d / sigma)).exp();
     let mut d = format!("M{r},{y0}");
     let mut xs = r;
     while xs <= w - r {
-        // fade bumps out near the rounded corners
         let edge = ((xs - r).min(w - r - xs) / 26.0).clamp(0.0, 1.0);
         let mut lift = h * bump(xs - x, BULGE_HALF * 0.62);
         for &(rx, rh) in ripples {
@@ -105,77 +97,150 @@ fn pill_path(w: f64, h_pill: f64, x: f64, h: f64, ripples: &[(f64, f64)]) -> Str
     d
 }
 
-fn clock_text() -> (String, String) {
-    let d = js_sys::Date::new_0();
-    (
-        format!("{:02}:{:02}", d.get_hours(), d.get_minutes()),
-        format!("{:02}.{:02}.{}", d.get_date(), d.get_month() + 1, d.get_full_year()),
+/// The glass shape: a div with the themed (animated) glass clipped to the live
+/// outline, plus a thin SVG edge on top.
+fn shape_html(d: &str, w: f64, h: f64) -> String {
+    if d.is_empty() {
+        return String::new();
+    }
+    format!(
+        r#"<div class="dock-glass" style="width:{w}px;height:{h}px;clip-path:path('{d}')"></div><svg width="{w}" height="{h}" style="position:absolute;left:0;top:0;overflow:visible;display:block"><path class="edge" d="{d}"/></svg>"#
     )
 }
 
+// ---------- layout items ----------
+#[derive(Clone, Debug, PartialEq)]
+enum Item {
+    /// a slot of the saved layout, with its index
+    Slot(usize, Slot),
+    /// a running app that is not pinned
+    Running(DockApp),
+}
+
+/// Running (unpinned) apps go right after the last pinned app.
+fn running_index(layout: &[Slot]) -> usize {
+    layout
+        .iter()
+        .rposition(|s| matches!(s, Slot::App { .. } | Slot::Launch))
+        .map(|i| i + 1)
+        .unwrap_or(0)
+}
+
+fn items(layout: &[Slot], apps: &[DockApp]) -> Vec<Item> {
+    let mut out: Vec<Item> = layout.iter().cloned().enumerate().map(|(i, s)| Item::Slot(i, s)).collect();
+    let at = running_index(layout);
+    for (k, a) in apps.iter().filter(|a| !a.pinned).cloned().enumerate() {
+        out.insert(at + k, Item::Running(a));
+    }
+    out
+}
+
+fn item_key(it: &Item) -> String {
+    match it {
+        Item::Slot(i, Slot::App { path }) => format!("s{i}-app-{}", path.to_lowercase()),
+        Item::Slot(i, Slot::Widget { widget }) => format!("s{i}-w-{widget}"),
+        Item::Slot(i, Slot::Launch) => format!("s{i}-launch"),
+        Item::Slot(i, Slot::Separator) => format!("s{i}-sep"),
+        Item::Running(a) => format!("run-{}", a.id),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum DragSrc {
+    Slot(usize),
+    Running(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum MenuFor {
+    App(DockApp),
+    Widget(usize, String),
+}
+
 fn preview_apps() -> Vec<DockApp> {
-    let mk = |name: &str, running, active| DockApp {
+    let mk = |name: &str, pinned, running, active| DockApp {
         id: name.to_lowercase(),
         name: name.into(),
         path: String::new(),
-        pinned: true,
+        pinned,
         running,
         active,
         windows: running as usize,
     };
-    vec![mk("Explorer", true, false), mk("Edge", true, true), mk("Terminal", false, false), mk("Blender", false, false)]
+    vec![mk("Explorer", true, true, false), mk("Edge", true, true, true), mk("Terminal", true, false, false),
+         mk("Blender", false, true, false)]
+}
+
+fn file_stem(path: &str) -> String {
+    path.rsplit(['\\', '/']).next().unwrap_or(path).trim_end_matches(".exe").to_string()
 }
 
 #[component]
 pub fn Dock() -> impl IntoView {
+    let settings = RwSignal::new(SettingsData::default());
     let apps = RwSignal::new(Vec::<DockApp>::new());
     let icons = RwSignal::new(HashMap::<String, String>::new());
-    let mouse = RwSignal::new(None::<f64>);
-    let base_left = StoredValue::new(0.0f64);
-    let menu = RwSignal::new(None::<(DockApp, f64, f64)>);
-    let clock = RwSignal::new(clock_text());
+    let data = WidgetData::new();
+    let menu = RwSignal::new(None::<(MenuFor, f64, f64)>);
     let pill_ref = NodeRef::<Div>::new();
-    // Glass waves: (id, x, y) in CSS px of the dock window.
-    let waves = RwSignal::new(Vec::<(u32, f64, f64)>::new());
-    // (path, svg width, svg height)
+    let menu_ref = NodeRef::<Div>::new();
+    let hovering = RwSignal::new(false);
+    let waves = RwSignal::new(Vec::<u32>::new());
+    let wave_id = StoredValue::new(0u32);
     let shape = RwSignal::new((String::new(), 0.0f64, 0.0f64));
     let bulge = StoredValue::new(Bulge::default());
     let ripples = StoredValue::new(Vec::<Ripple>::new());
-    let wave_id = StoredValue::new(0u32);
-    let menu_ref = NodeRef::<Div>::new();
+    let mag_items = StoredValue::new_local(Vec::<(web_sys::HtmlElement, f64)>::new());
+    let drag_src = RwSignal::new(None::<DragSrc>);
+    let drop_mark = RwSignal::new(None::<(String, bool, usize)>); // (item key, before?, layout index)
 
-    // ----- data -----
+    // ----- data from the backend -----
     if tauri::is_tauri() {
         spawn_local(async move {
+            if let Ok(s) = invoke::<SettingsData>("get_settings", ()).await {
+                settings.set(s);
+            }
             if let Ok(v) = invoke::<Vec<DockApp>>("dock_state", ()).await {
                 apps.set(v);
             }
         });
         tauri::listen("dock-changed", move |v: Vec<DockApp>| apps.set(v));
+        tauri::listen("settings-changed", move |s: SettingsData| settings.set(s));
     } else {
         apps.set(preview_apps());
     }
+    Effect::new(move |_| crate::themes::apply(&crate::themes::resolve(&settings.get())));
 
-    // Fetch icons we don't have yet.
+    let app_for = move |path: &str| -> Option<DockApp> {
+        let id = path.to_lowercase();
+        apps.with(|v| v.iter().find(|a| a.id == id).cloned())
+    };
+
+    // icons
     Effect::new(move |_| {
-        for a in apps.get() {
-            if a.path.is_empty() || icons.with_untracked(|m| m.contains_key(&a.id)) {
+        let mut paths: Vec<String> = apps.get().into_iter().map(|a| a.path).collect();
+        for s in settings.get().layout {
+            if let Slot::App { path } = s {
+                paths.push(path);
+            }
+        }
+        for path in paths {
+            let id = path.to_lowercase();
+            if path.is_empty() || !tauri::is_tauri() || icons.with_untracked(|m| m.contains_key(&id)) {
                 continue;
             }
             icons.update(|m| {
-                m.insert(a.id.clone(), String::new());
+                m.insert(id.clone(), String::new());
             });
             spawn_local(async move {
-                if let Ok(Some(url)) = invoke::<Option<String>>("dock_icon", json!({ "path": a.path })).await {
+                if let Ok(Some(url)) = invoke::<Option<String>>("dock_icon", json!({ "path": path })).await {
                     icons.update(|m| {
-                        m.insert(a.id, url);
+                        m.insert(id, url);
                     });
                 }
             });
         }
     });
-
-    let _clock_timer = set_interval_with_handle(move || clock.set(clock_text()), Duration::from_secs(1));
 
     // ----- click-through areas -----
     let report = move || {
@@ -186,8 +251,8 @@ pub fn Dock() -> impl IntoView {
             let mut rects = Vec::new();
             if let Some(el) = pill_ref.get_untracked() {
                 let r = el.get_bounding_client_rect();
-                // While hovering, catch a bit more space for the magnified icons.
-                let busy = mouse.get_untracked().is_some() || !waves.with_untracked(|w| w.is_empty());
+                let busy = hovering.get_untracked() || !waves.with_untracked(|w| w.is_empty())
+                    || drag_src.with_untracked(|d| d.is_some());
                 let (ex, ey) = if busy { (70.0, 70.0) } else { (0.0, 0.0) };
                 rects.push(json!({ "x": r.x() - ex, "y": r.y() - ey, "w": r.width() + 2.0 * ex, "h": r.height() + ey }));
             }
@@ -200,14 +265,6 @@ pub fn Dock() -> impl IntoView {
             });
         });
     };
-    Effect::new(move |_| {
-        apps.track();
-        menu.track();
-        waves.track();
-        report();
-    });
-    let _ = window_event_listener(ev::resize, move |_| report());
-    let _ = window_event_listener(ev::blur, move |_| menu.set(None));
 
     // ----- liquid edge animation -----
     fn tick(bulge: StoredValue<Bulge>, ripples: StoredValue<Vec<Ripple>>, shape: RwSignal<(String, f64, f64)>, pill_ref: NodeRef<Div>) {
@@ -216,7 +273,6 @@ pub fn Dock() -> impl IntoView {
         let dt = ((now - b.last) / 1000.0).clamp(0.0, 1.0 / 30.0);
         b.last = now;
         b.x += (b.tx - b.x) * (dt * 16.0).min(1.0);
-        // underdamped spring: overshoots and wobbles a few times, then settles
         let a = 320.0 * (b.target - b.y) - 11.0 * b.v;
         b.v += a * dt;
         b.y += b.v * dt;
@@ -224,8 +280,8 @@ pub fn Dock() -> impl IntoView {
         let live: Vec<(f64, f64)> = ripples.with_value(|v| v.iter().filter_map(|r| ripple_state(r, now)).collect());
         let waiting = ripples.with_value(|v| !v.is_empty());
         if let Some(el) = pill_ref.get_untracked() {
-            let r = el.get_bounding_client_rect();
-            let (w, h) = (r.width(), r.height());
+            let w = el.offset_width() as f64;
+            let h = el.offset_height() as f64;
             shape.set((pill_path(w, h, b.x, b.y, &live), w, h + SHAPE_TOP));
         }
         let settled = b.v.abs() < 0.5 && (b.y - b.target).abs() < 0.2 && !waiting;
@@ -248,19 +304,94 @@ pub fn Dock() -> impl IntoView {
     };
     Effect::new(move |_| {
         apps.track();
+        settings.track();
+        menu.track();
+        waves.track();
         animate();
+        report();
     });
-    let _ = window_event_listener(ev::resize, move |_| animate());
+    let _ = window_event_listener(ev::resize, move |_| {
+        animate();
+        report();
+    });
+    let _ = window_event_listener(ev::blur, move |_| menu.set(None));
 
-    // ----- actions -----
-    let activate = move |a: DockApp| {
-        menu.set(None);
-        if tauri::is_tauri() {
-            spawn_local(async move {
-                let _ = invoke::<()>("dock_activate", json!({ "id": a.id, "path": a.path })).await;
+    // ----- magnification (direct DOM, no re-render) -----
+    let reset_mag = move || {
+        mag_items.with_value(|v| {
+            for (el, _) in v {
+                let _ = el.style().remove_property("width");
+                let _ = el.style().remove_property("height");
+            }
+        });
+    };
+    let collect_mag = move || {
+        let mut out = Vec::new();
+        if let Some(p) = pill_ref.get_untracked() {
+            if let Ok(list) = p.query_selector_all(".dock-app") {
+                for i in 0..list.length() {
+                    if let Some(el) = list.item(i).and_then(|n| n.dyn_into::<web_sys::HtmlElement>().ok()) {
+                        let r = el.get_bounding_client_rect();
+                        out.push((el, r.left() + r.width() / 2.0));
+                    }
+                }
+            }
+        }
+        mag_items.set_value(out);
+    };
+    let leave = move || {
+        hovering.set(false);
+        reset_mag();
+        bulge.update_value(|b| {
+            b.target = 0.0;
+            b.hovering = false;
+        });
+        animate();
+        report();
+    };
+    if tauri::is_tauri() {
+        tauri::listen("dock-mouse-out", move |_: serde_json::Value| {
+            if hovering.get_untracked() {
+                leave();
+            }
+        });
+    }
+    let on_enter = move |e: ev::MouseEvent| {
+        hovering.set(true);
+        collect_mag();
+        if let Some(p) = pill_ref.get_untracked() {
+            let px = e.client_x() as f64 - p.get_bounding_client_rect().left();
+            bulge.update_value(|b| {
+                b.x = px;
+                b.tx = px;
             });
         }
+        report();
     };
+    let on_move = move |e: ev::MouseEvent| {
+        if drag_src.with_untracked(|d| d.is_some()) {
+            return;
+        }
+        let x = e.client_x() as f64;
+        mag_items.with_value(|v| {
+            for (el, c) in v {
+                let s = magnified_size((x - c).abs());
+                let _ = el.style().set_property("width", &format!("{s:.1}px"));
+                let _ = el.style().set_property("height", &format!("{s:.1}px"));
+            }
+        });
+        if let Some(p) = pill_ref.get_untracked() {
+            let px = x - p.get_bounding_client_rect().left();
+            bulge.update_value(|b| {
+                b.tx = px;
+                b.target = 4.0;
+                b.hovering = true;
+            });
+            animate();
+        }
+    };
+
+    // ----- actions -----
     let call = move |cmd: &'static str, args: serde_json::Value| {
         menu.set(None);
         if tauri::is_tauri() {
@@ -269,32 +400,25 @@ pub fn Dock() -> impl IntoView {
             });
         }
     };
-
-    // Squish the clicked icon and send glass waves up from it.
+    // Squish the clicked thing, pulse the bar and send small waves along the edge.
     let feedback = move |e: &ev::MouseEvent| {
-        use wasm_bindgen::JsCast;
         let Some(el) = e.current_target().and_then(|t| t.dyn_into::<web_sys::HtmlElement>().ok()) else { return };
-        if let Some(inner) = el.query_selector(".dock-inner").ok().flatten()
-            .and_then(|i| i.dyn_into::<web_sys::HtmlElement>().ok()) {
+        if let Some(inner) = el.query_selector(".dock-inner").ok().flatten().and_then(|i| i.dyn_into::<web_sys::HtmlElement>().ok()) {
             let _ = inner.class_list().remove_1("squish");
-            let _ = inner.offset_width(); // restart the animation
+            let _ = inner.offset_width();
             let _ = inner.class_list().add_1("squish");
         }
-        // The whole bar squishes too.
-        if let Some(p) = pill_ref.get_untracked() {
-            let _ = p.class_list().remove_1("pulse");
-            let _ = p.offset_width();
-            let _ = p.class_list().add_1("pulse");
-        }
+        let Some(p) = pill_ref.get_untracked() else { return };
+        let _ = p.class_list().remove_1("pulse");
+        let _ = p.offset_width();
+        let _ = p.class_list().add_1("pulse");
         let r = el.get_bounding_client_rect();
-        let pill_left = pill_ref.get_untracked().map(|p| p.get_bounding_client_rect().left()).unwrap_or(0.0);
-        let (x, y) = (r.left() + r.width() / 2.0 - pill_left, 0.0);
+        let x = r.left() + r.width() / 2.0 - p.get_bounding_client_rect().left();
         bulge.update_value(|b| {
             b.x = x;
             b.tx = x;
-            b.v += 140.0; // kick: the edge pops up and pulses
+            b.v += 140.0;
         });
-        // Smaller waves run out to both sides, each one smaller than the last.
         let now = js_sys::Date::now();
         ripples.update_value(|v| {
             for (k, amp) in [(0.0, 4.0), (150.0, 2.6), (300.0, 1.5)] {
@@ -306,136 +430,200 @@ pub fn Dock() -> impl IntoView {
         animate();
         let id = wave_id.get_value() + 1;
         wave_id.set_value(id);
-        waves.update(|w| w.push((id, x, y)));
-        set_timeout(move || waves.update(|w| w.retain(|v| v.0 != id)), Duration::from_millis(1250));
+        waves.update(|w| w.push(id));
+        set_timeout(move || waves.update(|w| w.retain(|v| *v != id)), Duration::from_millis(1250));
     };
+    let activate = move |a: DockApp| {
+        call("dock_activate", json!({ "id": a.id, "path": a.path }));
+    };
+    let open_calendar = Callback::new(move |e: web_sys::MouseEvent| {
+        let right = e.current_target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            .map(|el| el.get_bounding_client_rect().right())
+            .unwrap_or(0.0);
+        call("toggle_flyout", json!({ "kind": "calendar", "anchorX": right + 8.0 }));
+    });
 
-    let on_move = move |e: ev::MouseEvent| {
-        mouse.set(Some(e.client_x() as f64 - base_left.get_value()));
-        if let Some(p) = pill_ref.get_untracked() {
-            let px = e.client_x() as f64 - p.get_bounding_client_rect().left();
-            bulge.update_value(|b| { b.tx = px; b.target = 4.0; b.hovering = true; });
-            animate();
-        }
-    };
-    let on_enter = move |e: ev::MouseEvent| {
-        if let Some(el) = pill_ref.get_untracked() {
-            // Remember where the first icon started before anything grows.
-            base_left.set_value(el.get_bounding_client_rect().left() + 7.0);
-            let px = e.client_x() as f64 - el.get_bounding_client_rect().left();
-            bulge.update_value(|b| { b.x = px; b.tx = px; });
-        }
-        mouse.set(Some(e.client_x() as f64 - base_left.get_value()));
+    // ----- drag & drop -----
+    let clear_drag = move || {
+        drag_src.set(None);
+        drop_mark.set(None);
         report();
     };
-    // Backend says the cursor left the dock (backup for a missed mouseleave).
-    if tauri::is_tauri() {
-        tauri::listen("dock-mouse-out", move |_: serde_json::Value| {
-            if mouse.get_untracked().is_some() {
-                mouse.set(None);
-                bulge.update_value(|b| { b.target = 0.0; b.hovering = false; });
-                animate();
-                report();
+    let on_drop = move |e: ev::DragEvent| {
+        e.prevent_default();
+        let (Some(src), Some((_, _, to))) = (drag_src.get_untracked(), drop_mark.get_untracked()) else {
+            clear_drag();
+            return;
+        };
+        match src {
+            DragSrc::Slot(from) => {
+                if !tauri::is_tauri() {
+                    settings.update(|s| {
+                        let item = s.layout.remove(from);
+                        let to = if to > from { to - 1 } else { to }.min(s.layout.len());
+                        s.layout.insert(to, item);
+                    });
+                }
+                call("layout_move", json!({ "from": from, "to": to }));
             }
-        });
-    }
-    let on_leave = move |_| {
-        mouse.set(None);
-        bulge.update_value(|b| { b.target = 0.0; b.hovering = false; });
-        animate();
-        report();
+            DragSrc::Running(path) => call("layout_insert_app", json!({ "path": path, "to": to })),
+        }
+        clear_drag();
     };
 
-    view! {
-        <div class="dock-strip">
-            <div class="dock-pill" node_ref=pill_ref on:mouseenter=on_enter on:mousemove=on_move on:mouseleave=on_leave>
-                <svg class="dock-shape" width=move || shape.get().1 height=move || shape.get().2>
-                    <path class="fill" d=move || shape.get().0 />
-                    <path class="edge" d=move || shape.get().0 />
-                </svg>
-                <div class="dock-apps">
-                    // Launch button (Launchpad comes in stage 3; for now it opens Start)
-                    <div class="dock-app dock-launch"
-                        style=move || { let s = magnified(0, mouse.get()); format!("width:{s}px;height:{s}px") }
-                        on:click=move |e: ev::MouseEvent| { feedback(&e); call("dock_start", json!({})) }>
-                        <div class="dock-inner">
+    // One item of the dock.
+    let render_item = move |it: Item| -> AnyView {
+        let key = item_key(&it);
+        let (k1, k2) = (key.clone(), key.clone());
+        let layout_index = match &it {
+            Item::Slot(i, _) => Some(*i),
+            Item::Running(_) => None,
+        };
+        let src = match &it {
+            Item::Slot(i, _) => DragSrc::Slot(*i),
+            Item::Running(a) => DragSrc::Running(a.path.clone()),
+        };
+        let src_cmp = src.clone();
+        let wrap_drag_over = move |e: ev::DragEvent| {
+            e.prevent_default();
+            let Some(el) = e.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return };
+            let r = el.get_bounding_client_rect();
+            let before = (e.client_x() as f64) < r.left() + r.width() / 2.0;
+            let to = match layout_index {
+                Some(i) => if before { i } else { i + 1 },
+                None => running_index(&settings.get_untracked().layout),
+            };
+            let mark = (k1.clone(), before, to);
+            if drop_mark.get_untracked().as_ref() != Some(&mark) {
+                drop_mark.set(Some(mark));
+            }
+        };
+        let content: AnyView = match it {
+            Item::Slot(_, Slot::Launch) => view! {
+                <div class="dock-app dock-launch" on:click=move |e: ev::MouseEvent| { feedback(&e); call("dock_start", json!({})) }>
+                    <div class="dock-inner">
                         <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
                             <rect x="2" y="2" width="7" height="7" rx="2" /><rect x="11" y="2" width="7" height="7" rx="2" />
                             <rect x="2" y="11" width="7" height="7" rx="2" /><rect x="11" y="11" width="7" height="7" rx="2" />
                         </svg>
-                        </div>
-                        <span class="dock-tip">{t("dock.launchpad")}</span>
                     </div>
-                    <For each=move || apps.get().into_iter().enumerate() key=|(_, a)| a.id.clone() let((i, a))>
-                        {
-                            let id = a.id.clone();
-                            let id_for_state = a.id.clone();
-                            let initial = a.name.chars().next().unwrap_or('?').to_string();
-                            let name = a.name.clone();
-                            let a_click = a.clone();
-                            let a_aux = a.clone();
-                            let a_menu = a.clone();
-                            let state = move || apps.get().into_iter().find(|x| x.id == id_for_state);
-                            let state2 = state.clone();
-                            view! {
-                                <div class="dock-app"
-                                    class:running=move || state().map(|s| s.running).unwrap_or(false)
-                                    class:active=move || state2().map(|s| s.active).unwrap_or(false)
-                                    style=move || { let s = magnified(i + 1, mouse.get()); format!("width:{s}px;height:{s}px") }
-                                    on:click=move |e: ev::MouseEvent| { feedback(&e); activate(a_click.clone()) }
-                                    on:auxclick=move |e: ev::MouseEvent| if e.button() == 1 {
-                                        call("dock_launch", json!({ "path": a_aux.path }))
-                                    }
-                                    on:contextmenu=move |e: ev::MouseEvent| {
-                                        e.prevent_default();
-                                        menu.set(Some((a_menu.clone(), e.client_x() as f64, e.client_y() as f64)));
-                                    }>
-                                    <div class="dock-inner">{move || {
-                                        let url = icons.with(|m| m.get(&id).cloned()).unwrap_or_default();
-                                        if url.is_empty() {
-                                            view! { <div class="ph">{initial.clone()}</div> }.into_any()
-                                        } else {
-                                            view! { <img src=url alt="" /> }.into_any()
-                                        }
-                                    }}</div>
-                                    <span class="dock-tip">{name.clone()}</span>
-                                </div>
-                            }
+                    <span class="dock-tip">{t("dock.launchpad")}</span>
+                </div>
+            }.into_any(),
+            Item::Slot(_, Slot::Separator) => view! { <div class="dock-sep"></div> }.into_any(),
+            Item::Slot(i, Slot::Widget { widget }) => {
+                let w2 = widget.clone();
+                view! {
+                    <div class="dock-widget"
+                        on:click=move |e: ev::MouseEvent| feedback(&e)
+                        on:contextmenu=move |e: ev::MouseEvent| {
+                            e.prevent_default();
+                            menu.set(Some((MenuFor::Widget(i, w2.clone()), e.client_x() as f64, e.client_y() as f64)));
+                        }>
+                        <div class="dock-inner">{widgets::render(&widget, data, open_calendar)}</div>
+                    </div>
+                }.into_any()
+            }
+            Item::Slot(_, Slot::App { path }) | Item::Running(DockApp { path, .. }) => {
+                let p1 = path.clone();
+                let p2 = path.clone();
+                let p3 = path.clone();
+                let state = move || app_for(&p1);
+                let state2 = state.clone();
+                let state3 = state.clone();
+                let state4 = state.clone();
+                let id = path.to_lowercase();
+                let path_tip = path.clone();
+                view! {
+                    <div class="dock-app"
+                        class:running=move || state().map(|s| s.running).unwrap_or(false)
+                        class:active=move || state2().map(|s| s.active).unwrap_or(false)
+                        on:click=move |e: ev::MouseEvent| {
+                            feedback(&e);
+                            let a = state3().unwrap_or(DockApp { id: p2.to_lowercase(), name: String::new(), path: p2.clone(),
+                                pinned: true, running: false, active: false, windows: 0 });
+                            activate(a);
                         }
-                    </For>
-                </div>
-                <div class="dock-sep"></div>
-                // Widget chips. Weather, next event and usage arrive with their stages.
-                <div class="dock-chip dock-clock" on:click=move |e: ev::MouseEvent| {
-                    // Open the calendar with its right edge lined up with this chip.
-                    let right = e.current_target()
-                        .and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok())
-                        .map(|el| el.get_bounding_client_rect().right())
-                        .unwrap_or(0.0);
-                    call("toggle_flyout", json!({ "kind": "calendar", "anchorX": right + 8.0 }));
-                }>
-                    <div>
-                        <b>{move || clock.get().0}</b>
-                        <small>{move || clock.get().1}</small>
+                        on:auxclick=move |e: ev::MouseEvent| if e.button() == 1 { call("dock_launch", json!({ "path": p3 })) }
+                        on:contextmenu=move |e: ev::MouseEvent| {
+                            e.prevent_default();
+                            if let Some(a) = state4() {
+                                menu.set(Some((MenuFor::App(a), e.client_x() as f64, e.client_y() as f64)));
+                            }
+                        }>
+                        <div class="dock-inner">{move || {
+                            let url = icons.with(|m| m.get(&id).cloned()).unwrap_or_default();
+                            if url.is_empty() {
+                                let name = app_for(&path).map(|a| a.name).unwrap_or_else(|| file_stem(&path));
+                                view! { <div class="ph">{name.chars().next().unwrap_or('?').to_string()}</div> }.into_any()
+                            } else {
+                                view! { <img src=url alt="" /> }.into_any()
+                            }
+                        }}</div>
+                        <span class="dock-tip">{move || app_for(&path_tip).map(|a| a.name).unwrap_or_else(|| file_stem(&path_tip))}</span>
                     </div>
-                </div>
+                }.into_any()
+            }
+        };
+        view! {
+            <div class="dock-slot" draggable="true"
+                class:drop-before=move || drop_mark.with(|m| matches!(m, Some((k, true, _)) if *k == key))
+                class:drop-after=move || drop_mark.with(|m| matches!(m, Some((k, false, _)) if *k == k2))
+                class:dragging=move || drag_src.with(|d| d.as_ref() == Some(&src_cmp))
+                on:dragstart=move |e: ev::DragEvent| {
+                    if let Some(dt) = e.data_transfer() {
+                        let _ = dt.set_data("text/plain", "mistral-dock");
+                        dt.set_effect_allowed("move");
+                    }
+                    reset_mag();
+                    drag_src.set(Some(src.clone()));
+                }
+                on:dragover=wrap_drag_over
+                on:dragend=move |_| clear_drag()>
+                {content}
             </div>
-            {move || menu.get().map(|(a, x, y)| {
+        }.into_any()
+    };
+
+    view! {
+        <div class="dock-strip">
+            <div class="dock-pill" node_ref=pill_ref
+                on:mouseenter=on_enter on:mousemove=on_move on:mouseleave=move |_| leave()
+                on:dragover=|e: ev::DragEvent| e.prevent_default()
+                on:drop=on_drop>
+                <div class="dock-shape" inner_html=move || { let (d, w, h) = shape.get(); shape_html(&d, w, h) }></div>
+                <For each=move || items(&settings.get().layout, &apps.get()) key=item_key let(it)>
+                    {render_item(it)}
+                </For>
+            </div>
+            {move || menu.get().map(|(m, x, y)| {
                 let h = web_sys::window().and_then(|w| w.inner_height().ok()).and_then(|v| v.as_f64()).unwrap_or(280.0);
                 let style = format!("left:{}px;bottom:{}px", (x - 95.0).max(8.0), h - y + 14.0);
-                let (pa, pb, pc) = (a.path.clone(), a.path.clone(), a.id.clone());
-                let pinned = a.pinned;
-                view! {
-                    <div class="dock-menu" node_ref=menu_ref style=style>
-                        <div class="dock-menu-title">{a.name.clone()}</div>
-                        <div class="dock-menu-item" on:click=move |_| call("dock_launch", json!({ "path": pa }))>{t("dock.new_window")}</div>
-                        <div class="dock-menu-item" on:click=move |_| call("dock_pin", json!({ "path": pb, "pin": !pinned }))>
-                            {if pinned { t("dock.unpin") } else { t("dock.pin") }}
+                match m {
+                    MenuFor::App(a) => {
+                        let (pa, pb, pc) = (a.path.clone(), a.path.clone(), a.id.clone());
+                        let pinned = a.pinned;
+                        view! {
+                            <div class="dock-menu" node_ref=menu_ref style=style>
+                                <div class="dock-menu-title">{a.name.clone()}</div>
+                                <div class="dock-menu-item" on:click=move |_| call("dock_launch", json!({ "path": pa }))>{t("dock.new_window")}</div>
+                                <div class="dock-menu-item" on:click=move |_| call("dock_pin", json!({ "path": pb, "pin": !pinned }))>
+                                    {if pinned { t("dock.unpin") } else { t("dock.pin") }}
+                                </div>
+                                {a.running.then(|| view! {
+                                    <div class="dock-menu-item" on:click=move |_| call("dock_close", json!({ "id": pc }))>{t("dock.quit")}</div>
+                                })}
+                            </div>
+                        }.into_any()
+                    }
+                    MenuFor::Widget(i, w) => view! {
+                        <div class="dock-menu" node_ref=menu_ref style=style>
+                            <div class="dock-menu-title">{widgets::info(&w).map(|x| t(x.name)).unwrap_or("Widget")}</div>
+                            <div class="dock-menu-item" on:click=move |_| call("layout_remove", json!({ "index": i }))>{t("dock.remove_widget")}</div>
+                            <div class="dock-menu-item" on:click=move |_| call("open_settings_page", json!({ "page": "widgets" }))>{t("dock.add_widgets")}</div>
                         </div>
-                        {a.running.then(|| view! {
-                            <div class="dock-menu-item" on:click=move |_| call("dock_close", json!({ "id": pc }))>{t("dock.quit")}</div>
-                        })}
-                    </div>
+                    }.into_any(),
                 }
             })}
         </div>

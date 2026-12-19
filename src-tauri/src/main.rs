@@ -4,9 +4,12 @@
 mod commands;
 mod dock;
 mod flyout;
+mod layout;
+mod media;
 mod paths;
 mod settings;
 mod shell_windows;
+mod stats;
 mod system;
 mod taskbar;
 mod tray;
@@ -55,7 +58,8 @@ fn main() {
         default_hook(info);
     }));
 
-    let (settings, existed) = Settings::load();
+    let (mut settings, existed) = Settings::load();
+    settings.ensure_layout();
 
     let app = tauri::Builder::default()
         // Only one Mistral Shell at a time; starting it again opens Settings.
@@ -86,6 +90,7 @@ fn main() {
             commands::set_appearance,
             commands::restore_windows,
             commands::set_dock,
+            commands::open_settings_page,
             dock::dock_state,
             dock::dock_icon,
             dock::dock_activate,
@@ -94,6 +99,16 @@ fn main() {
             dock::dock_start,
             dock::dock_pin,
             dock::dock_hit_rects,
+            layout::layout_move,
+            layout::layout_insert_app,
+            layout::layout_remove,
+            layout::layout_add_widget,
+            layout::layout_reset,
+            layout::set_theme,
+            layout::save_theme,
+            layout::delete_theme,
+            media::media_control,
+            media::media_now,
             flyout::toggle_flyout,
             flyout::flyout_kind,
             flyout::events_list,
@@ -109,6 +124,8 @@ fn main() {
                 shell_windows::open_dock(app.handle());
             }
             dock::start_threads(app.handle().clone());
+            stats::start(app.handle().clone());
+            media::start(app.handle().clone());
             if !launched_by_autostart || !existed {
                 shell_windows::open_settings(app.handle());
             }
