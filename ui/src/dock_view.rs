@@ -253,8 +253,16 @@ pub fn Dock() -> impl IntoView {
                 let r = el.get_bounding_client_rect();
                 let busy = hovering.get_untracked() || !waves.with_untracked(|w| w.is_empty())
                     || drag_src.with_untracked(|d| d.is_some());
-                let (ex, ey) = if busy { (70.0, 70.0) } else { (0.0, 0.0) };
-                rects.push(json!({ "x": r.x() - ex, "y": r.y() - ey, "w": r.width() + 2.0 * ex, "h": r.height() + ey }));
+                if drag_src.with_untracked(|d| d.is_some()) {
+                    // While dragging, the item may leave the dock: use the whole strip.
+                    let w = web_sys::window().unwrap();
+                    let iw = w.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
+                    let ih = w.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
+                    rects.push(json!({ "x": 0.0, "y": 0.0, "w": iw, "h": ih }));
+                } else {
+                    let (ex, ey) = if busy { (70.0, 70.0) } else { (0.0, 0.0) };
+                    rects.push(json!({ "x": r.x() - ex, "y": r.y() - ey, "w": r.width() + 2.0 * ex, "h": r.height() + ey }));
+                }
             }
             if let Some(el) = menu_ref.get_untracked() {
                 let r = el.get_bounding_client_rect();
@@ -452,8 +460,9 @@ pub fn Dock() -> impl IntoView {
         me: usize,
         step: f64,
         target: usize,
+        top: f64,
     }
-    let press = StoredValue::new(None::<(f64, i32, String, DragSrc)>);
+    let press = StoredValue::new(None::<(f64, f64, i32, String, DragSrc)>);
     let info = StoredValue::new_local(None::<DragInfo>);
     let settling = StoredValue::new(false);
     let suppress_click = StoredValue::new(false);
@@ -528,11 +537,12 @@ pub fn Dock() -> impl IntoView {
         if settling.get_value() {
             return;
         }
-        let Some((sx, pid, key, src)) = press.get_value() else { return };
+        let Some((sx, sy, pid, key, src)) = press.get_value() else { return };
         let x = e.client_x() as f64;
         let dx = x - sx;
+        let dy = e.client_y() as f64 - sy;
         if info.with_value(|d| d.is_none()) {
-            if dx.abs() < 5.0 {
+            if dx.abs() < 5.0 && dy.abs() < 5.0 {
                 return;
             }
             let Some(p) = pill_ref.get_untracked() else { return };
@@ -546,6 +556,7 @@ pub fn Dock() -> impl IntoView {
             });
             let mut els = Vec::new();
             let mut me = None;
+            let mut my_top = 0.0;
             if let Ok(nodes) = p.query_selector_all(".dock-slot") {
                 for n in 0..nodes.length() {
                     let Some(el) = nodes.item(n).and_then(|n| n.dyn_into::<web_sys::HtmlElement>().ok()) else { continue };
@@ -554,6 +565,7 @@ pub fn Dock() -> impl IntoView {
                     let r = el.get_bounding_client_rect();
                     if k == key {
                         me = Some(els.len());
+                        my_top = r.top();
                         let _ = el.set_pointer_capture(pid);
                     }
                     els.push((el, k, idx, r.left(), r.width()));
@@ -571,7 +583,7 @@ pub fn Dock() -> impl IntoView {
             let step = els[me].4 + gap.max(0.0);
             let _ = els[me].0.style().set_property("transition", "none");
             let _ = p.class_list().add_1("reordering");
-            info.set_value(Some(DragInfo { els, me, step, target: me }));
+            info.set_value(Some(DragInfo { els, me, step, target: me, top: my_top }));
             suppress_click.set_value(true);
             drag_src.set(Some(src));
             report();
@@ -579,7 +591,10 @@ pub fn Dock() -> impl IntoView {
         let changed = info.with_value(|d| {
             let Some(d) = d else { return None };
             let (el, _, _, left, w) = &d.els[d.me];
-            set_tf(el, &format!("translate({dx:.1}px, -8px) scale(1.06)"));
+            // Free movement, also out of the dock (kept inside the dock window).
+            let dy = (dy - 8.0).clamp(-(d.top - 6.0).max(0.0), 30.0);
+            let lift = if dy < -40.0 { 1.12 } else { 1.06 };
+            set_tf(el, &format!("translate({dx:.1}px, {dy:.1}px) scale({lift})"));
             // Leading edge decides: neighbours move as soon as the edge passes their middle.
             let (l, r) = (left + dx, left + w + dx);
             let t = d.els.iter().enumerate().filter(|(i, e)| {
@@ -633,13 +648,13 @@ pub fn Dock() -> impl IntoView {
                 0.0
             };
             let el = &d.els[d.me].0;
-            let _ = el.style().set_property("transition", "transform 230ms cubic-bezier(.2,.9,.25,1.15)");
+            let _ = el.style().set_property("transition", "transform 340ms cubic-bezier(.2,.9,.25,1.12)");
             set_tf(el, &format!("translate({offset:.1}px, 0px)"));
         });
         set_timeout(move || {
             commit();
             clear_all();
-        }, Duration::from_millis(240));
+        }, Duration::from_millis(350));
     });
 
     // One item of the dock.
@@ -729,7 +744,7 @@ pub fn Dock() -> impl IntoView {
                 on:pointerdown=move |e: ev::PointerEvent| {
                     if e.button() == 0 {
                         suppress_click.set_value(false);
-                        press.set_value(Some((e.client_x() as f64, e.pointer_id(), k4.clone(), src.clone())));
+                        press.set_value(Some((e.client_x() as f64, e.client_y() as f64, e.pointer_id(), k4.clone(), src.clone())));
                     }
                 }>
                 {content}
