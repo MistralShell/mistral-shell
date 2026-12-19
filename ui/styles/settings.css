@@ -1,5 +1,8 @@
 /* Settings window */
 .ms-window { display: flex; flex-direction: column; height: 100%; }
+/* Real app: the OS blur is behind us, add the smoky tint on top */
+body.ms-native .ms-window { background: rgba(28, 30, 35, 0.74); }
+:root[data-theme="light"] body.ms-native .ms-window { background: rgba(246, 247, 249, 0.8); }
 
 .ms-titlebar {
   height: 40px; flex: none;

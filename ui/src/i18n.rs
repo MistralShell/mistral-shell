@@ -49,6 +49,25 @@ pub fn t(key: &str) -> &'static str {
         "license" => "License", "Licencja";
         "source" => "Source code", "Kod źródłowy";
         "soon.text" => "This part is being built right now. It will appear here in a future version.", "Ta część jest właśnie budowana. Pojawi się tutaj w jednej z kolejnych wersji.";
+        "dock.launchpad" => "Launchpad", "Launchpad";
+        "dock.new_window" => "New window", "Nowe okno";
+        "dock.pin" => "Keep in Dock", "Przypnij do Docka";
+        "dock.unpin" => "Remove from Dock", "Odepnij z Docka";
+        "dock.quit" => "Quit", "Zamknij";
+        "card.dock" => "Dock", "Dock";
+        "dock.enabled" => "Show the dock", "Pokazuj Dock";
+        "dock.enabled.hint" => "One glass bar at the bottom with your apps and widgets.", "Jeden szklany pasek na dole z twoimi apkami i widgetami.";
+        "dock.reserve" => "Keep windows above the dock", "Okna nad Dockiem";
+        "dock.reserve.hint" => "Maximized windows stop above the dock (when the Windows taskbar is hidden).", "Zmaksymalizowane okna kończą się nad Dockiem (gdy pasek Windows jest ukryty).";
+        "dock.tips" => "Tips", "Wskazówki";
+        "dock.tip1" => "Click: open / switch / minimize. Middle click: new window. Right click: menu.", "Klik: otwórz / przełącz / zminimalizuj. Środkowy przycisk: nowe okno. Prawy: menu.";
+        "cal.events" => "Events", "Wydarzenia";
+        "cal.today" => "Today", "Dzisiaj";
+        "cal.event1" => "event", "wydarzenie";
+        "cal.eventN" => "events", "wydarzeń";
+        "cal.none" => "Nothing planned.", "Nic nie zaplanowano.";
+        "cal.allday" => "All day", "Cały dzień";
+        "cal.new" => "New event…", "Nowe wydarzenie…";
         "preview" => "Design preview (browser)", "Podgląd wyglądu (przeglądarka)";
     }
 }

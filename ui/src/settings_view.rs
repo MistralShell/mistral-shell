@@ -15,6 +15,16 @@ pub struct SettingsData {
     pub autostart: bool,
     pub theme: String,
     pub accent: String,
+    #[serde(default = "yes")]
+    pub dock_enabled: bool,
+    #[serde(default = "yes")]
+    pub dock_reserve: bool,
+    #[serde(default)]
+    pub pinned: Vec<serde_json::Value>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -28,7 +38,7 @@ pub struct SystemInfo {
 
 const NAV: &[(&str, &str, bool)] = &[
     ("general", "nav.general", true),
-    ("dock", "nav.dock", false),
+    ("dock", "nav.dock", true),
     ("bar", "nav.bar", false),
     ("launchpad", "nav.launchpad", false),
     ("widgets", "nav.widgets", false),
@@ -62,6 +72,8 @@ pub fn SettingsWindow() -> impl IntoView {
     let settings = RwSignal::new(SettingsData {
         theme: "dark".into(),
         accent: "#3b82f6".into(),
+        dock_enabled: true,
+        dock_reserve: true,
         ..Default::default()
     });
     let sys = RwSignal::new(SystemInfo {
@@ -115,6 +127,7 @@ pub fn SettingsWindow() -> impl IntoView {
                 <main class="ms-content">
                     {move || match page.get() {
                         "general" => view! { <GeneralPage settings sys /> }.into_any(),
+                        "dock" => view! { <DockPage settings /> }.into_any(),
                         "appearance" => view! { <AppearancePage settings /> }.into_any(),
                         "about" => view! { <AboutPage sys /> }.into_any(),
                         other => view! { <SoonPage id=other /> }.into_any(),
@@ -159,6 +172,31 @@ fn GeneralPage(settings: RwSignal<SettingsData>, sys: RwSignal<SystemInfo>) -> i
                 <button class="ms-btn" on:click=move |_| change(settings, "restore_windows",
                     json!({}), |s| s.hide_taskbar = false)>{t("restore_now")}</button>
             </Row>
+        </Card>
+    }
+}
+
+#[component]
+fn DockPage(settings: RwSignal<SettingsData>) -> impl IntoView {
+    let enabled = Signal::derive(move || settings.get().dock_enabled);
+    let reserve = Signal::derive(move || settings.get().dock_reserve);
+    let set = move |en: bool, res: bool| change(settings, "set_dock",
+        json!({ "enabled": en, "reserve": res }), move |s| { s.dock_enabled = en; s.dock_reserve = res; });
+    view! {
+        <div>
+            <h1 class="ms-page-title">{t("nav.dock")}</h1>
+            <p class="ms-page-sub">{t("dock.enabled.hint")}</p>
+        </div>
+        <Card title=t("card.dock")>
+            <Row label=t("dock.enabled")>
+                <Toggle value=enabled on_change=move |v: bool| set(v, settings.get_untracked().dock_reserve) />
+            </Row>
+            <Row label=t("dock.reserve") hint=t("dock.reserve.hint")>
+                <Toggle value=reserve on_change=move |v: bool| set(settings.get_untracked().dock_enabled, v) />
+            </Row>
+        </Card>
+        <Card title=t("dock.tips")>
+            <div class="ms-soon-box">{t("dock.tip1")}</div>
         </Card>
     }
 }

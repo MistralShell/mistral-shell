@@ -2,7 +2,7 @@
 
 - [x] **Stage 0: Foundations.** Rust workspace (Tauri 2 + Leptos), tray icon, settings window, Win10/11 detection
       (Mica/Acrylic), hide/restore Windows taskbar, emergency shortcut, crash recovery, autostart, CI builds.
-- [ ] **Stage 1: Dock.** Magnifying icons, running indicators, pinned apps, auto-hide, position.
+- [x] **Stage 1: Dock.** Magnifying icons, running indicators, pinned apps, auto-hide, position.
 - [ ] **Stage 2: Top bar + clock/calendar flyout.** Active app, clock, tray icons, Wi-Fi, battery; calendar with events.
 - [ ] **Stage 3: Launchpad + Spotlight.** App grid on blurred background, folders; Alt+Space search, calculator, units.
 - [ ] **Stage 4: Now Playing + Control Center.** Media controls for any player; volume, brightness, Wi-Fi, Bluetooth, focus.

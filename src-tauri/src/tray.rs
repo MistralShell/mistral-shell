@@ -2,7 +2,7 @@
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let pl = crate::system::is_polish();

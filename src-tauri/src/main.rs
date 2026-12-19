@@ -2,12 +2,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod dock;
+mod flyout;
 mod paths;
 mod settings;
 mod shell_windows;
 mod system;
 mod taskbar;
 mod tray;
+mod winapi;
 
 use settings::Settings;
 use std::sync::Mutex;
@@ -28,8 +31,11 @@ pub fn panic_restore(app: &AppHandle) -> Settings {
     let mut s = state.settings.lock().unwrap();
     s.hide_taskbar = false;
     s.save();
-    let _ = app.emit("settings-changed", s.clone());
-    s.clone()
+    let out = s.clone();
+    drop(s);
+    dock::layout(app);
+    let _ = app.emit("settings-changed", out.clone());
+    out
 }
 
 fn main() {
@@ -79,12 +85,30 @@ fn main() {
             commands::set_autostart,
             commands::set_appearance,
             commands::restore_windows,
+            commands::set_dock,
+            dock::dock_state,
+            dock::dock_icon,
+            dock::dock_activate,
+            dock::dock_launch,
+            dock::dock_close,
+            dock::dock_start,
+            dock::dock_pin,
+            dock::dock_hit_rects,
+            flyout::toggle_flyout,
+            flyout::flyout_kind,
+            flyout::events_list,
+            flyout::event_add,
+            flyout::event_remove,
         ])
         .setup(move |app| {
             tray::create(app.handle())?;
             if settings.hide_taskbar {
                 taskbar::hide();
             }
+            if settings.dock_enabled {
+                shell_windows::open_dock(app.handle());
+            }
+            dock::start_threads(app.handle().clone());
             if !launched_by_autostart || !existed {
                 shell_windows::open_settings(app.handle());
             }
@@ -96,10 +120,11 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Mistral Shell");
 
-    app.run(|_app, event| match event {
+    app.run(|app, event| match event {
         // Closing windows keeps Mistral Shell running in the tray.
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
         RunEvent::Exit => {
+            dock::remove_reservation(app);
             if taskbar::is_hidden() {
                 taskbar::restore();
             }

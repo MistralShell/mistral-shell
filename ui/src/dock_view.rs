@@ -1,0 +1,257 @@
+//! The dock (variant A): launch button + apps with magnification + widget chips.
+
+use crate::i18n::t;
+use crate::tauri::{self, invoke};
+use leptos::ev;
+use leptos::html::Div;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use serde::Deserialize;
+use serde_json::json;
+use std::collections::HashMap;
+use std::time::Duration;
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct DockApp {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub pinned: bool,
+    pub running: bool,
+    pub active: bool,
+    pub windows: usize,
+}
+
+const BASE: f64 = 44.0; // icon size
+const GAP: f64 = 8.0;
+const GROW: f64 = 22.0; // extra px for the icon under the cursor
+const REACH: f64 = 120.0; // how far the magnification spreads
+
+fn magnified(index: usize, mouse: Option<f64>) -> f64 {
+    let Some(x) = mouse else { return BASE };
+    let center = index as f64 * (BASE + GAP) + BASE / 2.0;
+    let d = (x - center).abs();
+    if d >= REACH {
+        BASE
+    } else {
+        let f = ((d / REACH * std::f64::consts::PI).cos() + 1.0) / 2.0; // smooth bell
+        BASE + GROW * f
+    }
+}
+
+fn clock_text() -> (String, String) {
+    let d = js_sys::Date::new_0();
+    (
+        format!("{:02}:{:02}", d.get_hours(), d.get_minutes()),
+        format!("{:02}.{:02}.{}", d.get_date(), d.get_month() + 1, d.get_full_year()),
+    )
+}
+
+fn preview_apps() -> Vec<DockApp> {
+    let mk = |name: &str, running, active| DockApp {
+        id: name.to_lowercase(),
+        name: name.into(),
+        path: String::new(),
+        pinned: true,
+        running,
+        active,
+        windows: running as usize,
+    };
+    vec![mk("Explorer", true, false), mk("Edge", true, true), mk("Terminal", false, false), mk("Blender", false, false)]
+}
+
+#[component]
+pub fn Dock() -> impl IntoView {
+    let apps = RwSignal::new(Vec::<DockApp>::new());
+    let icons = RwSignal::new(HashMap::<String, String>::new());
+    let mouse = RwSignal::new(None::<f64>);
+    let base_left = StoredValue::new(0.0f64);
+    let menu = RwSignal::new(None::<(DockApp, f64, f64)>);
+    let clock = RwSignal::new(clock_text());
+    let pill_ref = NodeRef::<Div>::new();
+    let menu_ref = NodeRef::<Div>::new();
+
+    // ----- data -----
+    if tauri::is_tauri() {
+        spawn_local(async move {
+            if let Ok(v) = invoke::<Vec<DockApp>>("dock_state", ()).await {
+                apps.set(v);
+            }
+        });
+        tauri::listen("dock-changed", move |v: Vec<DockApp>| apps.set(v));
+    } else {
+        apps.set(preview_apps());
+    }
+
+    // Fetch icons we don't have yet.
+    Effect::new(move |_| {
+        for a in apps.get() {
+            if a.path.is_empty() || icons.with_untracked(|m| m.contains_key(&a.id)) {
+                continue;
+            }
+            icons.update(|m| {
+                m.insert(a.id.clone(), String::new());
+            });
+            spawn_local(async move {
+                if let Ok(Some(url)) = invoke::<Option<String>>("dock_icon", json!({ "path": a.path })).await {
+                    icons.update(|m| {
+                        m.insert(a.id, url);
+                    });
+                }
+            });
+        }
+    });
+
+    let _clock_timer = set_interval_with_handle(move || clock.set(clock_text()), Duration::from_secs(1));
+
+    // ----- click-through areas -----
+    let report = move || {
+        if !tauri::is_tauri() {
+            return;
+        }
+        request_animation_frame(move || {
+            let mut rects = Vec::new();
+            if let Some(el) = pill_ref.get_untracked() {
+                let r = el.get_bounding_client_rect();
+                // While hovering, catch a bit more space for the magnified icons.
+                let (ex, ey) = if mouse.get_untracked().is_some() { (70.0, 40.0) } else { (0.0, 0.0) };
+                rects.push(json!({ "x": r.x() - ex, "y": r.y() - ey, "w": r.width() + 2.0 * ex, "h": r.height() + ey }));
+            }
+            if let Some(el) = menu_ref.get_untracked() {
+                let r = el.get_bounding_client_rect();
+                rects.push(json!({ "x": r.x(), "y": r.y(), "w": r.width(), "h": r.height() }));
+            }
+            spawn_local(async move {
+                let _ = invoke::<()>("dock_hit_rects", json!({ "rects": rects })).await;
+            });
+        });
+    };
+    Effect::new(move |_| {
+        apps.track();
+        menu.track();
+        report();
+    });
+    let _ = window_event_listener(ev::resize, move |_| report());
+    let _ = window_event_listener(ev::blur, move |_| menu.set(None));
+
+    // ----- actions -----
+    let activate = move |a: DockApp| {
+        menu.set(None);
+        if tauri::is_tauri() {
+            spawn_local(async move {
+                let _ = invoke::<()>("dock_activate", json!({ "id": a.id, "path": a.path })).await;
+            });
+        }
+    };
+    let call = move |cmd: &'static str, args: serde_json::Value| {
+        menu.set(None);
+        if tauri::is_tauri() {
+            spawn_local(async move {
+                let _ = invoke::<serde_json::Value>(cmd, args).await;
+            });
+        }
+    };
+
+    let on_move = move |e: ev::MouseEvent| mouse.set(Some(e.client_x() as f64 - base_left.get_value()));
+    let on_enter = move |e: ev::MouseEvent| {
+        if let Some(el) = pill_ref.get_untracked() {
+            // Remember where the first icon started before anything grows.
+            base_left.set_value(el.get_bounding_client_rect().left() + 7.0);
+        }
+        mouse.set(Some(e.client_x() as f64 - base_left.get_value()));
+        report();
+    };
+    let on_leave = move |_| {
+        mouse.set(None);
+        report();
+    };
+
+    view! {
+        <div class="dock-strip">
+            <div class="dock-pill" node_ref=pill_ref on:mouseenter=on_enter on:mousemove=on_move on:mouseleave=on_leave>
+                <div class="dock-apps">
+                    // Launch button (Launchpad comes in stage 3; for now it opens Start)
+                    <div class="dock-app dock-launch"
+                        style=move || { let s = magnified(0, mouse.get()); format!("width:{s}px;height:{s}px") }
+                        on:click=move |_| call("dock_start", json!({}))>
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+                            <rect x="2" y="2" width="7" height="7" rx="2" /><rect x="11" y="2" width="7" height="7" rx="2" />
+                            <rect x="2" y="11" width="7" height="7" rx="2" /><rect x="11" y="11" width="7" height="7" rx="2" />
+                        </svg>
+                        <span class="dock-tip">{t("dock.launchpad")}</span>
+                    </div>
+                    <For each=move || apps.get().into_iter().enumerate() key=|(_, a)| a.id.clone() let((i, a))>
+                        {
+                            let id = a.id.clone();
+                            let id_for_state = a.id.clone();
+                            let initial = a.name.chars().next().unwrap_or('?').to_string();
+                            let name = a.name.clone();
+                            let a_click = a.clone();
+                            let a_aux = a.clone();
+                            let a_menu = a.clone();
+                            let state = move || apps.get().into_iter().find(|x| x.id == id_for_state);
+                            let state2 = state.clone();
+                            view! {
+                                <div class="dock-app"
+                                    class:running=move || state().map(|s| s.running).unwrap_or(false)
+                                    class:active=move || state2().map(|s| s.active).unwrap_or(false)
+                                    style=move || { let s = magnified(i + 1, mouse.get()); format!("width:{s}px;height:{s}px") }
+                                    on:click=move |_| activate(a_click.clone())
+                                    on:auxclick=move |e: ev::MouseEvent| if e.button() == 1 {
+                                        call("dock_launch", json!({ "path": a_aux.path }))
+                                    }
+                                    on:contextmenu=move |e: ev::MouseEvent| {
+                                        e.prevent_default();
+                                        menu.set(Some((a_menu.clone(), e.client_x() as f64, e.client_y() as f64)));
+                                    }>
+                                    {move || {
+                                        let url = icons.with(|m| m.get(&id).cloned()).unwrap_or_default();
+                                        if url.is_empty() {
+                                            view! { <div class="ph">{initial.clone()}</div> }.into_any()
+                                        } else {
+                                            view! { <img src=url alt="" /> }.into_any()
+                                        }
+                                    }}
+                                    <span class="dock-tip">{name.clone()}</span>
+                                </div>
+                            }
+                        }
+                    </For>
+                </div>
+                <div class="dock-sep"></div>
+                // Widget chips. Weather, next event and usage arrive with their stages.
+                <div class="dock-chip dock-clock" on:click=move |e: ev::MouseEvent| {
+                    // Open the calendar with its right edge lined up with this chip.
+                    let right = e.current_target()
+                        .and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok())
+                        .map(|el| el.get_bounding_client_rect().right())
+                        .unwrap_or(0.0);
+                    call("toggle_flyout", json!({ "kind": "calendar", "anchorX": right + 8.0 }));
+                }>
+                    <div>
+                        <b>{move || clock.get().0}</b>
+                        <small>{move || clock.get().1}</small>
+                    </div>
+                </div>
+            </div>
+            {move || menu.get().map(|(a, x, y)| {
+                let h = web_sys::window().and_then(|w| w.inner_height().ok()).and_then(|v| v.as_f64()).unwrap_or(280.0);
+                let style = format!("left:{}px;bottom:{}px", (x - 95.0).max(8.0), h - y + 14.0);
+                let (pa, pb, pc) = (a.path.clone(), a.path.clone(), a.id.clone());
+                let pinned = a.pinned;
+                view! {
+                    <div class="dock-menu" node_ref=menu_ref style=style>
+                        <div class="dock-menu-title">{a.name.clone()}</div>
+                        <div class="dock-menu-item" on:click=move |_| call("dock_launch", json!({ "path": pa }))>{t("dock.new_window")}</div>
+                        <div class="dock-menu-item" on:click=move |_| call("dock_pin", json!({ "path": pb, "pin": !pinned }))>
+                            {if pinned { t("dock.unpin") } else { t("dock.pin") }}
+                        </div>
+                        {a.running.then(|| view! {
+                            <div class="dock-menu-item" on:click=move |_| call("dock_close", json!({ "id": pc }))>{t("dock.quit")}</div>
+                        })}
+                    </div>
+                }
+            })}
+        </div>
+    }
+}

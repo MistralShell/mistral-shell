@@ -15,16 +15,20 @@ pub fn get_settings(state: State<AppState>) -> Settings {
 }
 
 #[tauri::command]
-pub fn set_hide_taskbar(hidden: bool, state: State<AppState>) -> Settings {
+pub fn set_hide_taskbar(hidden: bool, app: AppHandle, state: State<AppState>) -> Settings {
     if hidden {
         taskbar::hide();
     } else {
         taskbar::restore();
     }
-    let mut s = state.settings.lock().unwrap();
-    s.hide_taskbar = hidden;
-    s.save();
-    s.clone()
+    let out = {
+        let mut s = state.settings.lock().unwrap();
+        s.hide_taskbar = hidden;
+        s.save();
+        s.clone()
+    };
+    crate::dock::layout(&app);
+    out
 }
 
 #[tauri::command]
@@ -54,4 +58,21 @@ pub fn set_appearance(theme: String, accent: String, state: State<AppState>) -> 
 #[tauri::command]
 pub fn restore_windows(app: AppHandle) -> Settings {
     crate::panic_restore(&app)
+}
+
+#[tauri::command]
+pub fn set_dock(enabled: bool, reserve: bool, app: AppHandle, state: State<AppState>) -> Settings {
+    let out = {
+        let mut s = state.settings.lock().unwrap();
+        s.dock_enabled = enabled;
+        s.dock_reserve = reserve;
+        s.save();
+        s.clone()
+    };
+    if enabled {
+        crate::shell_windows::open_dock(&app);
+    } else {
+        crate::shell_windows::close_dock(&app);
+    }
+    out
 }

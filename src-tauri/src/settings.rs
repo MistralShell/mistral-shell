@@ -14,6 +14,33 @@ pub struct Settings {
     pub theme: String,
     /// Accent colour, hex.
     pub accent: String,
+    /// Show the Mistral Shell dock.
+    pub dock_enabled: bool,
+    /// Keep maximized windows above the dock.
+    pub dock_reserve: bool,
+    /// Apps pinned to the dock, in order.
+    pub pinned: Vec<PinnedApp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PinnedApp {
+    pub name: String,
+    pub path: String,
+}
+
+fn default_pins() -> Vec<PinnedApp> {
+    let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
+    let candidates = [
+        format!(r"{windir}\explorer.exe"),
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe".to_string(),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+        format!(r"{windir}\System32\notepad.exe"),
+    ];
+    candidates
+        .into_iter()
+        .filter(|p| std::path::Path::new(p).exists())
+        .map(|path| PinnedApp { name: String::new(), path })
+        .collect()
 }
 
 impl Default for Settings {
@@ -23,6 +50,9 @@ impl Default for Settings {
             autostart: false,
             theme: "dark".into(),
             accent: "#3b82f6".into(),
+            dock_enabled: true,
+            dock_reserve: true,
+            pinned: default_pins(),
         }
     }
 }
