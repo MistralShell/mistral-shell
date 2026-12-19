@@ -10,4 +10,4 @@
       photo frame; widget add-on system for the community.
 - [x] **Stage 6: Windows.** (hot corners → Task View; own Alt+Tab: later) Mission Control overview, hot corners, new Alt+Tab, snap layouts.
 - [x] **Stage 7: Themes.** Light/dark, accent, blur strength, fonts, icon packs, time-of-day wallpaper, theme gallery.
-- [ ] **Stage 8: Release.** Installer, auto-update, game mode (sleeps during fullscreen games), PL/EN website.
+- [x] **Stage 8: Release.** Installer (built by CI), update check, game mode, PL/EN website in `docs/`. To publish: push a tag `v0.1.0` (CI makes a draft release), enable GitHub Pages from `/docs`.

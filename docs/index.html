@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mistral Shell: a smooth new look for Windows</title>
+<link rel="icon" href="logo.png">
+<style>
+  :root { --accent: #8ab4f8; --text: #f3f4f6; --text2: #a9adb6; --base: 32, 33, 36; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text);
+    background: radial-gradient(60% 50% at 0% 0%, rgba(30,142,62,.35), transparent 70%),
+                radial-gradient(50% 45% at 50% 0%, rgba(249,171,0,.28), transparent 70%),
+                radial-gradient(60% 55% at 100% 0%, rgba(161,66,244,.32), transparent 70%),
+                radial-gradient(70% 60% at 100% 100%, rgba(66,133,244,.30), transparent 70%), #17181b;
+    min-height: 100vh; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 24px 80px; }
+  nav { display: flex; align-items: center; gap: 10px; }
+  nav img { width: 34px; height: 34px; }
+  nav b { font-size: 18px; flex: 1; }
+  nav button { border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.06); color: var(--text);
+    border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; }
+  .hero { text-align: center; padding: 80px 0 50px; }
+  .hero h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: clamp(36px, 6vw, 64px); margin: 0 0 14px; letter-spacing: -.02em; }
+  .hero p { color: var(--text2); font-size: 19px; max-width: 640px; margin: 0 auto 30px; line-height: 1.5; }
+  .cta { display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 12px; font-weight: 600; text-decoration: none; color: #0b1220; background: var(--accent); }
+  .btn.ghost { color: var(--text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); }
+  .dock { margin: 60px auto 0; width: fit-content; display: flex; gap: 10px; padding: 10px; border-radius: 22px;
+    background: rgba(var(--base), .75); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+  .dock i { width: 48px; height: 48px; border-radius: 13px; background: rgba(255,255,255,.12); display: block; transition: transform .2s; }
+  .dock i:hover { transform: translateY(-8px) scale(1.15); }
+  .dock .wide { width: 190px; background: rgba(30,215,96,.18); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 70px; }
+  .card { padding: 18px; border-radius: 18px; background: rgba(var(--base), .7); border: 1px solid rgba(255,255,255,.1); }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .card p { margin: 0; color: var(--text2); font-size: 14px; line-height: 1.45; }
+  .safe { margin-top: 50px; padding: 22px; border-radius: 18px; border: 1px solid rgba(138,180,248,.35); background: rgba(138,180,248,.08); }
+  .safe h2 { margin: 0 0 8px; font-size: 18px; }
+  .safe p { margin: 0; color: var(--text2); line-height: 1.5; }
+  kbd { padding: 1px 6px; border-radius: 5px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.08); font: inherit; font-size: 13px; }
+  footer { margin-top: 60px; text-align: center; color: var(--text2); font-size: 13px; }
+  [data-pl] { display: none; }
+  body.pl [data-pl] { display: revert; }
+  body.pl [data-en] { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <img src="logo.png" alt="">
+    <b>Mistral Shell</b>
+    <button id="lang">PL / EN</button>
+  </nav>
+
+  <section class="hero">
+    <h1 data-en>A smoother Windows.</h1>
+    <h1 data-pl>Płynniejszy Windows.</h1>
+    <p data-en>A free, open-source shell for Windows 10 and 11 with a dock, Launchpad, Spotlight, Control Center, widgets and themes. Written in Rust.</p>
+    <p data-pl>Darmowa, otwarta nakładka na Windows 10 i 11: Dock, Launchpad, Spotlight, Centrum sterowania, widgety i motywy. Napisana w Ruście.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MistralShell/mistral-shell/releases"><span data-en>Download</span><span data-pl>Pobierz</span></a>
+      <a class="btn ghost" href="https://github.com/MistralShell/mistral-shell"><span data-en>Source code</span><span data-pl>Kod źródłowy</span></a>
+    </div>
+    <div class="dock"><i></i><i></i><i></i><i class="wide"></i><i></i><i></i><i></i></div>
+  </section>
+
+  <div class="grid">
+    <div class="card"><h3>Dock</h3>
+      <p data-en>Magnifying icons, a liquid glass edge, music and stats widgets. Drag anything anywhere.</p>
+      <p data-pl>Powiększające się ikony, płynna szklana krawędź, widgety muzyki i statystyk. Przeciągaj wszystko, gdzie chcesz.</p></div>
+    <div class="card"><h3>Launchpad</h3>
+      <p data-en>All your apps on a blurred desktop, with pages, folders and instant search.</p>
+      <p data-pl>Wszystkie apki na rozmytym pulpicie, ze stronami, folderami i szybkim szukaniem.</p></div>
+    <div class="card"><h3>Spotlight</h3>
+      <p data-en><kbd>Alt</kbd> + <kbd>Space</kbd>: apps, calculator, unit converter and web search.</p>
+      <p data-pl><kbd>Alt</kbd> + <kbd>Spacja</kbd>: apki, kalkulator, przelicznik jednostek i szukanie w internecie.</p></div>
+    <div class="card"><h3 data-en>Control Center</h3><h3 data-pl>Centrum sterowania</h3>
+      <p data-en>Wi-Fi, Bluetooth, dark mode, brightness, volume and now playing.</p>
+      <p data-pl>Wi-Fi, Bluetooth, tryb ciemny, jasność, głośność i odtwarzana muzyka.</p></div>
+    <div class="card"><h3 data-en>Desktop widgets</h3><h3 data-pl>Widgety na pulpicie</h3>
+      <p data-en>Weather, world clocks, notes, to-do, pomodoro, countdown, computer stats.</p>
+      <p data-pl>Pogoda, zegary świata, notatki, lista zadań, pomodoro, odliczanie, statystyki komputera.</p></div>
+    <div class="card"><h3 data-en>Themes</h3><h3 data-pl>Motywy</h3>
+      <p data-en>Soft moving colour glows. Make your own theme and change every colour.</p>
+      <p data-pl>Miękkie, ruchome poświaty kolorów. Zrób własny motyw i zmień każdy kolor.</p></div>
+    <div class="card"><h3 data-en>Top bar &amp; hot corners</h3><h3 data-pl>Górny pasek i narożniki</h3>
+      <p data-en>An optional menu bar, and screen corners that open what you choose.</p>
+      <p data-pl>Opcjonalny pasek menu i narożniki ekranu, które otwierają to, co wybierzesz.</p></div>
+    <div class="card"><h3 data-en>Game mode</h3><h3 data-pl>Tryb gry</h3>
+      <p data-en>Everything hides by itself while a game or video is full screen.</p>
+      <p data-pl>Wszystko samo się chowa, gdy gra albo film jest na pełnym ekranie.</p></div>
+  </div>
+
+  <div class="safe">
+    <h2 data-en>Safe by design</h2><h2 data-pl>Bezpieczna z założenia</h2>
+    <p data-en>Mistral Shell never changes system files. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> any time to get the normal Windows look back. No accounts, no tracking.</p>
+    <p data-pl>Mistral Shell nigdy nie zmienia plików systemowych. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> w każdej chwili przywraca zwykły wygląd Windowsa. Bez kont, bez śledzenia.</p>
+  </div>
+
+  <footer>MIT · <span data-en>Not affiliated with Apple or Microsoft.</span><span data-pl>Niezwiązane z Apple ani Microsoftem.</span></footer>
+</div>
+<script>
+  const b = document.body;
+  if ((navigator.language || "").toLowerCase().startsWith("pl")) { b.classList.add("pl"); document.documentElement.lang = "pl"; }
+  document.getElementById("lang").onclick = () => b.classList.toggle("pl");
+</script>
+</body>
+</html>
