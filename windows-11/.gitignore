@@ -1,0 +1,4 @@
+target/
+llvm-mingw*/
+*.old.exe
+settings*.json

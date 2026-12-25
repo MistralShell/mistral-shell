@@ -1,5 +1,6 @@
 [workspace]
 members = ["src-tauri", "ui"]
+exclude = ["windows-11"]
 resolver = "2"
 
 [workspace.package]

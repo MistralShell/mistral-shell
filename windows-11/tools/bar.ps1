@@ -1,0 +1,2 @@
+Add-Type 'using System;using System.Runtime.InteropServices;public static class G{[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);public static bool V(string c){return IsWindowVisible(FindWindow(c,null));}}'
+"taskbar shown: $([G]::V('Shell_TrayWnd'))  hidden icons open: $([G]::V('TopLevelWindowForOverflowXamlIsland'))"

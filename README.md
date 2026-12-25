@@ -6,6 +6,17 @@ Mistral Shell runs quietly in the background and gives Windows a new look: a doc
 a new clock & calendar flyout, a Launchpad-style start menu, a Spotlight-style search, "Now Playing" music controls,
 a Control Center and widgets (weather, calendar, system stats and more).
 
+## Two versions
+| | Windows 10 | Windows 11 |
+|---|---|---|
+| **Code** | this folder (`src-tauri/`, `ui/`) | [`windows-11/`](windows-11/) |
+| **Version** | 0.1 | 3.3 |
+| **Built with** | Tauri 2 + Leptos | native Rust, one small exe |
+| **Get it** | [build it yourself](#build-it-yourself) | [`MistralShell.exe`](windows-11/MistralShell.exe) |
+| **Details** | below | [windows-11/README.md](windows-11/README.md) |
+
+Everything below is about the **Windows 10** version.
+
 > 🚧 Early version (0.1). See [ROADMAP.md](ROADMAP.md).
 
 ## Features
@@ -30,15 +41,16 @@ a Control Center and widgets (weather, calendar, system stats and more).
 - If it ever crashes, the taskbar is restored on the next start. You can also run `mistral-shell.exe --restore`.
 - Closing Mistral Shell restores everything.
 
-## One app for Windows 10 and 11
-The same build detects your system: **Mica** glass on Windows 11, blur on Windows 10.
+## Glass effect
+This version uses blur on Windows 10. It also starts on Windows 11 (with **Mica** glass), but Windows 11 has [its own version](windows-11/).
 
 ## Privacy
 No accounts, no tracking. The only internet requests are: the weather widget (city name to Open-Meteo, only if you add it),
 "Check for updates" (GitHub, only when you click it) and web searches you start from Spotlight.
 
 ## Download
-Get the installer from [Releases](../../releases).
+Windows 10: installers will appear in [Releases](../../releases); until then, build it yourself (below).
+Windows 11: [`windows-11/MistralShell.exe`](windows-11/MistralShell.exe).
 
 ## Build it yourself
 Requirements: [Rust](https://rustup.rs), Visual Studio Build Tools with "Desktop development with C++", and:

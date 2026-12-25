@@ -1,0 +1,2 @@
+// exact replacements that must match once: require('./tools/ed.js')(file, [[old,new],...])
+const fs=require('fs');module.exports=(f,rs)=>{let s=fs.readFileSync(f,'utf8'),bad=0;for(const[a,b,n]of rs){const c=s.split(a).length-1;if(c!==(n||1)){console.log(f+' x'+c+': '+a.slice(0,110));bad=1;continue}s=s.split(a).join(b)}if(bad){process.exitCode=1;console.log('NOT WRITTEN '+f)}else fs.writeFileSync(f,s)};
