@@ -37,7 +37,7 @@ pub struct Dock {
     pub win: Win, pub ui: Ui, pub items: Vec<Item>, pub live: Live, next: u32, s: f32, ph: f32, mon: Mon,
     rip: Vec<Ripple>, amp: Spring, wx: Spring, ww: Spring, rise: Spring, jelly: Spring, hide: Spring, lx: Spring, lo: Spring, ls: Spring, hlx: Spring, hlw: Spring, hlo: Spring, label: String,
     pub hovered: Option<u32>, pressed: Option<u32>, drag: Drag, pub hov: bool, pub left: f32, pub pw: f32, pub top: f32, pub bot: f32, hover_top: f32, pub dirty: bool, last: Instant, ambient: bool,
-    pub islands: Vec<Island>, pub ab_full: bool, pub fg_full: bool, minute: (u16, String, String), dwell: Option<(u32, Instant)>, keep: Instant, place_at: Option<Instant>, due: Due, shape0: (Vec<(f32, f32)>, bool), pub hold: Option<f32>, merge: Option<(u32, Instant)>, drop_on: bool,
+    pub islands: Vec<Island>, pub ab_full: bool, pub fg_full: bool, minute: (u16, String, String), dwell: Option<(u32, Instant)>, keep: Instant, place_at: Option<Instant>, due: Due, shape0: (Vec<(f32, f32)>, bool), pub hold: Option<f32>, merge: Option<(u32, Instant)>, drop_on: bool, pub snow: crate::snow::Snow,
 }
 fn eqi(a: &Option<String>, b: &Option<String>) -> bool { matches!((a, b), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b)) }
 fn generic_dir(d: &str) -> bool {
@@ -68,7 +68,7 @@ impl Dock {
         let mut d = Dock {
             win, ui: Ui::default(), items: vec![], live, next: 1, s, ph, mon, rip: vec![], amp: Spring::new(0.0, 230.0, 13.0), wx: Spring::new(0.0, 260.0, 17.0), ww: Spring::new(1.0, 200.0, 12.0), rise, jelly: Spring::new(1.0, 520.0, 11.0),
             hide: Spring::new(0.0, 260.0, 24.0), lx: Spring::new(0.0, 560.0, 34.0), lo: Spring::new(0.0, 500.0, 34.0), ls: Spring::new(0.7, 520.0, 17.0), hlx: Spring::new(0.0, 520.0, 30.0), hlw: Spring::new(30.0, 520.0, 26.0), hlo: Spring::new(0.0, 500.0, 34.0), label: String::new(),
-            hovered: None, pressed: None, drag: Drag::No, hov: false, left: 0.0, pw: 100.0, top: 0.0, bot: WH, hover_top: 0.0, dirty: true, last: Instant::now(), ambient: false, islands: vec![], ab_full: false, fg_full: false, minute: (99, String::new(), String::new()), dwell: None, keep: Instant::now(), place_at: None, due: Due::default(), shape0: (vec![], false), hold: None, merge: None, drop_on: false,
+            hovered: None, pressed: None, drag: Drag::No, hov: false, left: 0.0, pw: 100.0, top: 0.0, bot: WH, hover_top: 0.0, dirty: true, last: Instant::now(), ambient: false, islands: vec![], ab_full: false, fg_full: false, minute: (99, String::new(), String::new()), dwell: None, keep: Instant::now(), place_at: None, due: Due::default(), shape0: (vec![], false), hold: None, merge: None, drop_on: false, snow: Default::default(),
         };
         let mut st = d.item(K::Start); st.delay = 0.25; d.items.push(st);
         for (i, p) in cfg().pins.clone().into_iter().enumerate() { let mut it = d.pin_item(p); it.delay = 0.28 + (i + 1) as f64 * 0.045; d.items.push(it); }
@@ -145,6 +145,13 @@ impl Dock {
         let (l, r, t, b) = (self.left, self.left + self.pw, self.top, self.bot); let q = (cfg().corner_radius.max(0.0) as f32).min((b - t) / 2.0).max(0.01);
         let calm = self.rip.is_empty() && self.amp.v.abs() < 0.05; let (amp, wx, sig) = (self.amp.f(), self.wx.f(), self.s * 1.4 * self.ww.f().max(0.4)); let (rip, s) = (&self.rip, self.s);
         Self::wavy(l, r, t, b, q, calm, |x| amp * (-(x - wx).powi(2) / (2.0 * sig * sig)).exp() + Self::rlift(rip, s, x))
+    }
+    fn edge(s: &[(f32, f32)]) -> crate::snow::Edge { crate::snow::Edge(s[9..s.len() - 9].to_vec()) }
+    /// The mouse is on the snow and not on an icon that has grown over it.
+    fn on_snow(&self) -> bool {
+        if !cfg().snow || !self.snow.any() { return false; } let (x, y) = (self.ui.mx, self.ui.my);
+        if self.hov && self.at(x).is_some_and(|i| self.items[i].is_icon() && self.items[i].mag.v > 1.04 && y >= self.items[i].top) { return false; }
+        self.snow.hit(&Self::edge(&self.shape()), self.win.dw() / 2.0, x, y)
     }
     /// Rounded glass whose top edge is lifted by `lift(x)`.
     fn wavy(l: f32, r: f32, t: f32, b: f32, q: f32, calm: bool, up: impl Fn(f32) -> f32) -> Vec<(f32, f32)> {
@@ -260,6 +267,18 @@ impl Dock {
     pub fn input(&mut self, e: &Ev) {
         let s = self.win.scale; let hot = matches!(e, Ev::Down(..) | Ev::Up(..)) && self.ui.over_hot(match e { Ev::Down(_, _, x, _) | Ev::Up(_, _, x, _) => x / s, _ => 0.0 }, match e { Ev::Down(_, _, _, y) | Ev::Up(_, _, _, y) => y / s, _ => 0.0 });
         self.dirty |= self.ui.input(e, s, 0.0, 0.0); let (mx, my) = (self.ui.mx, self.ui.my);
+        if cfg().snow {
+            let c0 = self.win.dw() / 2.0;
+            match *e {
+                Ev::Down(_, 0, ..) if self.on_snow() => { let g = Self::edge(&self.shape()); if self.snow.grab(&g, c0, mx, my) { self.dirty = true; later(|a| a.preview_hide()); return; } }
+                Ev::Move(..) if self.snow.holding() => { self.dirty = true; return; }
+                Ev::Up(_, 0, ..) | Ev::Lost(_) if self.snow.holding() => { self.snow.release(); self.dirty = true; return; }
+                Ev::Up(_, 1, ..) if self.on_snow() => { self.snow.smash(c0, mx, my); self.dirty = true; return; }
+                // empty space beside a snowman is not the icon below it
+                Ev::Down(..) | Ev::Up(_, 1 | 2, ..) if my < self.hover_top - 8.0 => return,
+                _ => {}
+            }
+        }
         match *e {
             Ev::Down(_, 0, ..) => if let (Some(i), false) = (self.at(mx), hot) {
                 let it = &mut self.items[i]; self.pressed = Some(it.uid);
@@ -280,7 +299,7 @@ impl Dock {
                 if over == Some(u) && !hot { self.activate(i); }
             }
             Ev::Lost(_) => { if let Drag::Sort(u) = self.drag { self.sort_end(u); } if self.drag == Drag::Out { self.drag = Drag::No; if let Some(n) = self.islands.iter().position(|i| i.ext) { self.islands[n].ext = false; self.island_drop(n, cursor()); } } if let Some(i) = self.pressed.take().and_then(|u| self.idx(u)) { self.items[i].sx.to = 1.0; self.items[i].sy.to = 1.0; } self.drag = Drag::No; }
-            Ev::Up(_, 1, ..) => { if let Some(u) = self.at(mx).filter(|i| matches!(self.items[*i].kind, K::Folder | K::Shelf)).map(|i| self.items[i].uid) { later(move |a| { a.preview_hide(); a.folder_menu(u) }); return; } let u = self.at(mx).filter(|i| self.items[*i].kind == K::App).map(|i| self.items[i].uid); later(move |a| { a.preview_hide(); a.dock_menu(u) }); }
+            Ev::Up(_, 1, ..) => { if let Some(ty) = self.at(mx).filter(|i| self.items[*i].kind == K::Custom).map(|i| self.items[i].ty.clone()) { later(move |a| { a.preview_hide(); a.island_menu(ty) }); return; } if let Some(u) = self.at(mx).filter(|i| matches!(self.items[*i].kind, K::Folder | K::Shelf)).map(|i| self.items[i].uid) { later(move |a| { a.preview_hide(); a.folder_menu(u) }); return; } let u = self.at(mx).filter(|i| self.items[*i].kind == K::App).map(|i| self.items[i].uid); later(move |a| { a.preview_hide(); a.dock_menu(u) }); }
             Ev::Up(_, 2, ..) => if let Some(i) = self.at(mx) { match self.items[i].kind { K::App => self.launch(i), K::Vol => { cmd(Cmd::Mute); self.items[i].sx.vel += 4.0; } _ => {} } },
             Ev::Wheel(_, d) => if let Some(i) = self.at(mx).filter(|i| self.items[*i].kind == K::Vol && self.live.st.vol >= 0.0) { let v = (self.live.st.vol + d.signum() * 0.02).clamp(0.0, 1.0); self.live.st.vol = v; cmd(Cmd::Vol(v)); self.items[i].sy.vel += d.signum() as f64 * 1.5; },
             _ => {}
@@ -416,17 +435,18 @@ impl Dock {
         }
         // out of sight (a fullscreen app): no drawing at all, whatever the theme animates
         if self.hide.to > 0.0 && (self.hide.v - self.hide.to).abs() < 2.0 { self.dirty = false; self.last = now_i; return mv; }
+        let (wx, wy, sc, c0) = (self.win.x, self.win.y, self.win.scale, self.win.dw() / 2.0); if self.snow.idle(cfg().snow, || { let c = cursor(); ((c.0 - wx) as f32 / sc - c0, (c.1 - wy) as f32 / sc) }) { self.dirty = true; }
         if !self.dirty { self.last = now_i; return mv; }
         // a window is flying: leave the time to it
         if FLYING.load(std::sync::atomic::Ordering::Relaxed) && !self.hov && self.pressed.is_none() && self.last.elapsed().as_millis() < 600 { return true; }
         // ambient music waves run at ~30 fps: looks the same, half the work
-        let el = now_i.duration_since(self.last).as_secs_f64(); if self.ambient && !self.hov && self.pressed.is_none() && el < 1.0 / 34.0 { return true; }
+        let el = now_i.duration_since(self.last).as_secs_f64(); if self.ambient && !self.hov && !self.snow.holding() && self.pressed.is_none() && el < 1.0 / 34.0 { return true; }
         self.last = now_i; self.dirty = false; let dt = el.clamp(0.002, 1.0 / 30.0); let mut du = std::mem::take(&mut self.due); let mut m = du.track(|| self.frame(dt, preview_of)); self.due = du; tally(2); if m { tally(3); } if self.ui.moving { tally(4); } m |= self.ui.moving; self.dirty |= m; self.dirty | mv
     }
     fn frame(&mut self, dt: f64, preview_of: Option<u32>) -> bool {
         if let Drag::Sort(u) = self.drag { self.merge_look(u); }
         let mut mv = self.rise.step(dt) | self.jelly.step(dt) | self.hide.step(dt); let (s, ph) = (self.s, self.ph); let c0 = self.win.dw() / 2.0; let sort = if let Drag::Sort(u) = self.drag { Some(u) } else { None }; let sig = s * 0.78; let maxm = cfg().magnification.clamp(1.0, 2.2) as f32; let (mx, my) = (self.ui.mx, self.ui.my);
-        self.hov = self.ui.inside && mx >= self.left - 6.0 && mx <= self.left + self.pw + 6.0 && my >= self.hover_top - 6.0 && my <= self.bot + 8.0; let hov = self.hov; let now_i = Instant::now();
+        self.hov = self.ui.inside && mx >= self.left - 6.0 && mx <= self.left + self.pw + 6.0 && my >= self.hover_top - 6.0 && my <= self.bot + 8.0 && !self.snow.holding() && !self.on_snow(); let hov = self.hov; let now_i = Instant::now();
         let bt: f32 = 2.0 * PADX + self.items.iter().map(|i| i.base_w(s) * i.appear.f().max(0.0)).sum::<f32>(); let mut bx = c0 - bt / 2.0 + PADX; let hov_uid = self.hovered;
         for it in &mut self.items {
             if it.delay > 0.0 { it.delay -= dt; mv = true; if it.delay <= 0.0 { it.delay = 0.0; it.appear.to = 1.0; it.sy.vel += 2.5; } }
@@ -456,6 +476,7 @@ impl Dock {
         if h_new != self.hovered { if let Some(i) = hi { self.items[i].sy.vel += 1.0; self.items[i].sx.vel -= 0.5; if self.hovered.is_some() { self.amp.vel += 30.0 * wk as f64; self.ww.vel -= 0.8; } if self.lo.v < 0.05 { let c = self.items[i].cx as f64; self.lx.snap(c); self.ls.snap(0.6); } mv = true; } self.hovered = h_new; }
         if let Some(i) = hi { self.label = self.label_of(i); }
         if let (Some(i), None, true) = (hi, self.pressed, preview_of.is_none() || preview_of != h_new) { self.lx.to = self.items[i].cx as f64; self.lo.to = 1.0; self.ls.to = 1.0; } else { self.lo.to = 0.0; self.ls.to = 0.75; } mv |= self.lx.step(dt) | self.lo.step(dt) | self.ls.step(dt);
+        if cfg().snow || self.snow.any() { let g = Self::edge(&self.shape()); mv |= self.snow.step(cfg().snow, &g, c0, WH - INSET - ph, (mx, my), dt as f32); }
         self.draw(hi, ib, my_, hgt, dt); self.items.retain(|i| !(i.removing && i.appear.v <= 0.01 && i.appear.vel.abs() < 0.05)); mv
     }
     fn label_of(&self, i: usize) -> String {
@@ -466,17 +487,19 @@ impl Dock {
             K::Vol => if s.vol < 0.0 { t("hud.noAudio").into() } else { format!("{}{}", if s.muted { t("hud.muted").into() } else { t1("hud.volume", (s.vol * 100.0).round()) }, if s.dev.is_empty() { String::new() } else { format!("  ·  {}", s.dev) }) },
             K::Mic => format!("{}  ·  {}", t(if s.mic == Some(true) { "mic.off" } else { "mic.on" }), crate::guard::MIC),
             K::Bat => format!("{}{}", t1("hud.battery", s.pct), if s.chg { format!(" ({})", t("hud.charging")) } else { String::new() }) + &self.live.devs.iter().map(|d| format!("   ·   {} {}%", d.name, d.pct)).collect::<String>(),
-            K::Custom => match self.items[i].ty.as_str() { "media" if self.live.m.on => format!("{} — {}", self.live.m.title, self.live.m.artist), "sysmon" => format!("RAM: {:.1} / {:.1} GB", self.live.meter.used, self.live.meter.total), "ai" => crate::layout::ai_label(&self.live.ai), "devs" if !self.live.devs.is_empty() => self.live.devs.iter().map(|d| format!("{}: {}%", d.name, d.pct)).collect::<Vec<_>>().join("   ·   "), ty => t(winfo(ty).title).into() }, _ => self.items[i].name.clone(),
+            K::Custom => match self.items[i].ty.as_str() { "media" if self.live.m.on => format!("{} — {}", self.live.m.title, self.live.m.artist), "sysmon" => format!("RAM: {:.1} / {:.1} GB", self.live.meter.used, self.live.meter.total), "ai" => crate::layout::ai_label(&self.live.ai), "devs" if !self.live.devs.is_empty() => self.live.devs.iter().map(|d| format!("{}: {}%", d.name, d.pct)).collect::<Vec<_>>().join("   ·   "), "disk" => crate::extras::disk_label().unwrap_or_else(|| t("w.disk").into()), ty => crate::market::label(ty).unwrap_or_else(|| t(winfo(ty).title).into()) }, _ => self.items[i].name.clone(),
         }
     }
     fn draw(&mut self, hi: Option<usize>, ib: f32, my: f32, hgt: f32, dt: f64) {
         let sort = if let Drag::Sort(u) = self.drag { Some(u) } else { None }; let t = th(); let (l, tp, pw, b, s, ph) = (self.left, self.top, self.pw, self.bot, self.s, self.ph); let shape = self.shape(); let Some(geo) = path(&shape, true) else { return }; let drop_on = self.drop_on; let q = (cfg().corner_radius.max(0.0) as f32).min(hgt / 2.0); let pill = rc(l, tp, pw, hgt);
+        let snow = self.snow.any().then(|| Self::edge(&shape)); let c0 = self.win.dw() / 2.0; let sn = &self.snow;
         if self.shape0.0 != shape || self.shape0.1 != t.blur { self.win.glass_path(&geo, if t.blur { 1.0 } else { 0.0 }); self.shape0 = (shape, t.blur); }
         let ripl = |x: f32| if self.rip.is_empty() { 0.0 } else { Self::rlift(&self.rip, s, x) }; let (items, ui, live) = (&self.items, &mut self.ui, &mut self.live); let (lo, lx, ls, label) = (self.lo.f(), self.lx.f(), self.ls.f(), &self.label); let (hlx, hlw, hlo) = (self.hlx.f(), self.hlw.f(), self.hlo.f().clamp(0.0, 1.0)); let minute = &self.minute;
         let lw = text_w(label, ts(12.5).semi()).min(pw.max(300.0) - 40.0) + 24.0; let ly = hi.map_or(tp, |i| items[i].top).min(tp) - 40.0; let lab = rc((lx - lw / 2.0).clamp(4.0, (self.win.dw() - lw - 4.0).max(4.0)), ly, lw, 30.0); let mut area = pill.grow(16.0);
         ui.begin(dt);
         self.win.draw(|c| {
             c.shadow(pill, q, 20.0, 5.0, 0.34, Some(&geo)); c.fill_path(&geo, tp - 6.0, b, &t.glass(0.0)); crate::fxbg::glass(c, rc(l, tp - 8.0, pw, hgt + 8.0), Sh::Path(&geo), 0.0);
+            if let Some(g) = &snow { c.stroke_path(&geo, tp - 6.0, b, &t.edge(), 1.0); sn.layer(c, g); sn.balls(c, c0, t.accent); }
             // status icons sit together in one well
             let st: Vec<&Item> = items.iter().filter(|i| matches!(i.kind, K::Tray | K::Net | K::Vol | K::Mic | K::Bat) && i.appear.v > 0.02).collect();
             if let (Some(a), Some(z)) = (st.first(), st.last()) { let r = rc(a.cx - a.slot / 2.0 - 2.0, my - 17.0, z.cx + z.slot / 2.0 - a.cx + a.slot / 2.0 + 4.0, 34.0); c.rr(r, ri(17.0), t.well().a(t.well().a * a.appear.f().clamp(0.0, 1.0))); }
@@ -514,14 +537,16 @@ impl Dock {
                 }
                 c.pop();
             }
-            c.stroke_path(&geo, tp - 6.0, b, &t.edge(), 1.0);
+            if snow.is_none() { c.stroke_path(&geo, tp - 6.0, b, &t.edge(), 1.0); }
             if lo > 0.01 && !label.is_empty() {
                 let r = lab; let o = lo.clamp(0.0, 1.0); c.push(mscale(ls, ls, r.cx(), r.b())); for i in 0..5 { c.rr(r.grow(i as f32 * 1.6), ri(10.0) + i as f32, rgba(0, 0, 0, 0.05 * o)); }
                 c.rr(r, ri(10.0), t.top.mix(if t.light { WHITE } else { t.bot }, 0.4).a(0.97 * o)); c.stroke(r, ri(10.0), t.ov(0.14 * o), 1.0); c.text(label, rc(r.x + 8.0, r.y - 0.5, r.w - 16.0, r.h), ts(12.5).semi().c(), t.text.a(o)); c.pop();
                 area = rc(area.x, area.y.min(r.y - 8.0), area.w, 0.0); area.h = b + 14.0 - area.y;
             }
         });
-        ui.end(); self.win.hit_area(if hi.is_some() || self.hov { area } else { rc(area.x + 10.0, area.y + 8.0, area.w - 20.0, area.h - 8.0) });
+        ui.end(); let base = if hi.is_some() || self.hov { area } else { rc(area.x + 10.0, area.y + 8.0, area.w - 20.0, area.h - 8.0) };
+        self.win.hit_areas(base, &snow.map(|g| self.snow.rects(&g, c0)).unwrap_or_default());
+        if self.ui.inside && (self.snow.holding() || self.on_snow()) { CURSOR.store(1, std::sync::atomic::Ordering::Relaxed); }
     }
     pub fn popped(&mut self) { self.jelly.vel += 0.8; if let Some(i) = self.find(K::Clock) { self.items[i].sy.vel += 3.0; let (x, w) = (self.items[i].cx, self.wave()); self.ripple(x, w); } self.dirty = true; }
     pub fn nudge_start(&mut self) { self.jelly.vel += 0.7; if let Some(i) = self.find(K::Start) { self.items[i].sy.vel += 4.0; self.items[i].sx.vel -= 2.0; } self.dirty = true; }

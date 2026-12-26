@@ -52,12 +52,12 @@ pub fn draw(c: &Cv, u: &mut Ui, r: Rc4, s: &Snap, b: &mut Board, changed: &mut b
         if on || hot || drag { c.stroke(a.grow(1.8), q + 2.0, th_.accent.a(if on || drag { 1.0 } else { 0.5 }), 1.6); }
     }
     // everything that can be placed, as a row of buttons
-    let mut y = m.b() + 16.0; let n = WIDGETS.len() + 3; let bw = ((w - (n as f32 - 1.0) * 6.0) / n as f32).min(40.0);
+    let mut y = m.b() + 16.0; let n = WIDGETS.len() + 3; let per = n.div_ceil(2); let bw = ((w - (per as f32 - 1.0) * 6.0) / per as f32).min(40.0);
     for i in 0..n {
         let (e, g, on) = if i == 0 { (Sel::Dock, "\u{E75B}", true) } else if i == 1 { (Sel::Toast, "\u{EA8F}", cfg().notifications) } else if i == 2 { (Sel::Isl, "\u{F272}", cfg().island) } else { let x = &WIDGETS[i - 3]; (Sel::W(i - 3), x.glyph, wcfg(x.ty).is_some_and(|w| w.enabled)) };
-        let a = rc(x0 + i as f32 * (bw + 6.0), y, bw, 34.0); let h = u.hit(id("bpick", i), a); let kk = u.anim(id("bpk", i), (b.sel == e) as u8 as f32, 420.0, 30.0).clamp(0.0, 1.0); squish(c, a, h.k(), || { c.rr(a, ri(10.0), th_.ov(0.05 + 0.06 * h.hov).mix(th_.accent.a(0.30), kk)); c.glyph(g, a.cx(), a.cy(), 14.0, th_.text.a(if on { 0.95 } else { 0.32 })); }); if h.click { b.sel = e; }
+        let a = rc(x0 + (i % per) as f32 * (bw + 6.0), y + (i / per) as f32 * 37.0, bw, 32.0); let h = u.hit(id("bpick", i), a); let kk = u.anim(id("bpk", i), (b.sel == e) as u8 as f32, 420.0, 30.0).clamp(0.0, 1.0); squish(c, a, h.k(), || { c.rr(a, ri(10.0), th_.ov(0.05 + 0.06 * h.hov).mix(th_.accent.a(0.30), kk)); c.glyph(g, a.cx(), a.cy(), 14.0, th_.text.a(if on { 0.95 } else { 0.32 })); }); if h.click { b.sel = e; }
     }
-    y += 46.0;
+    y += 81.0;
     // options of the picked thing
     let card = rc(x0, y, w, r.h - 92.0 - y); c.rr(card, ri(14.0), th_.ov(0.045)); let half = (w - 28.0) / 2.0; let cell = |i: usize| rc(x0 + 10.0 + (i % 2) as f32 * (half + 8.0), card.y + 36.0 + (i / 2) as f32 * 33.0, half, 29.0);
     let head = |g: &str, s: &str| { c.glyph(g, card.x + 21.0, card.y + 19.0, 14.0, th_.accent); c.text(s, rc(card.x + 38.0, card.y + 4.0, w - 50.0, 30.0), ts(13.5).semi(), th_.text); };
@@ -68,9 +68,10 @@ pub fn draw(c: &Cv, u: &mut Ui, r: Rc4, s: &Snap, b: &mut Board, changed: &mut b
             let a = rc(x0 + 182.0, card.y + 38.0, w - 192.0, 34.0); if toggle(c, u, id("tno", 0), a, tt("s.notifOn"), cfg().notifications) { cfg().notifications = !cfg().notifications; *changed = true; } if toggle(c, u, id("tno", 1), rc(a.x, a.y + 40.0, a.w, a.h), tt("s.notifApps"), cfg().notify_apps) { cfg().notify_apps = !cfg().notify_apps; *changed = true; } }
         Sel::Isl => { head("\u{F272}", tt("s.island")); for (i, (k, f)) in ISL.iter().enumerate() { let v = f(cfg()); if toggle(c, u, id("isl", i), cell(i), tt(k), *v) { *v = !*v; *changed = true; } } }
         Sel::W(n) => {
-            let i = &WIDGETS[n]; head(i.glyph, tt(i.title)); let Some(wc) = wcfg(i.ty) else { return }; let rows = WOPTS.iter().filter(|o| o.0 == i.ty).count() + 2 + (i.ty == "ai") as usize; let area = rc(card.x, card.y + 34.0, card.w, card.h - 38.0); c.clip(area); u.set_clip(Some(area)); let off = crate::panels::scroll(c, u, area, ((rows + 1) / 2) as f32 * 33.0 + 4.0, b.opt.get_or_insert_with(crate::panels::sspring)); let cell = |i: usize| cell(i).off(-off);
+            let i = &WIDGETS[n]; head(i.glyph, tt(i.title)); let ex = (i.ty == "ai" || crate::market::editable(i.ty)) as usize; let Some(wc) = wcfg(i.ty) else { return }; let rows = WOPTS.iter().filter(|o| o.0 == i.ty).count() + 2 + ex; let area = rc(card.x, card.y + 34.0, card.w, card.h - 38.0); c.clip(area); u.set_clip(Some(area)); let off = crate::panels::scroll(c, u, area, ((rows + 1) / 2) as f32 * 33.0 + 4.0, b.opt.get_or_insert_with(crate::panels::sspring)); let cell = |i: usize| cell(i).off(-off);
             if toggle(c, u, id("we", n), cell(0), tt("l.show"), wc.enabled) { wc.enabled = !wc.enabled; *changed = true; } if toggle(c, u, id("wd", n), cell(1), tt("l.inDock"), wc.docked) { wc.docked = !wc.docked; if wc.docked { wc.dock_slot = 99; } *changed = true; }
-            for (j, o) in WOPTS.iter().filter(|o| o.0 == i.ty).enumerate() { let v = wopt(o.0, o.1); let a = cell(j + 2 + (i.ty == "ai") as usize); if toggle(c, u, id("wo", n * 16 + j), a, tt(o.2), v) { wc.opts.insert(o.1.into(), (!v).into()); *changed = true; } }
+            for (j, o) in WOPTS.iter().filter(|o| o.0 == i.ty).enumerate() { let v = wopt(o.0, o.1); let a = cell(j + 2 + ex); if toggle(c, u, id("wo", n * 16 + j), a, tt(o.2), v) { wc.opts.insert(o.1.into(), (!v).into()); *changed = true; } }
+            if crate::market::editable(i.ty) && chip(c, u, id("wedit", n), cell(2), tt(if i.ty == "stickers" { "k.add" } else { "m.edit" }), false) { let k = i.ty; later(move |a| crate::market::edit(a, k)); }
             if i.ty == "ai" { let v = *b.live.get_or_insert_with(ai::is_live); if toggle(c, u, id("wlive", 0), cell(2), tt("o.aiLive"), v) { if ai::set_live(!v) { b.live = Some(!v); if !v { later(|a| a.toast(None, "Claude", "Claude", crate::base::t("ai.liveOn"), "\u{E99A}", None)); } } else { later(|a| a.toast(None, "Claude", "Claude", crate::base::t("ai.liveFail"), "\u{E783}", None)); } } }
             c.unclip(); u.set_clip(None);
         }

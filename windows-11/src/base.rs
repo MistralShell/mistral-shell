@@ -38,7 +38,7 @@ impl Default for WCfg { fn default() -> Self { WCfg { r#type: String::new(), ena
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Profile { pub name: String, pub data: serde_json::Map<String, serde_json::Value> }
-const KEEP: [&str; 15] = ["QuietWindows", "Shelf", "UpdateAuto", "AutostartSet", "Pins", "StartPins", "NoteText", "WeatherCity", "Language", "Monitor", "Profiles", "Profile", "NotifyApps", "HideWindowsTaskbar", "WinKeyOpensStart"];
+const KEEP: [&str; 19] = ["QuietWindows", "Shelf", "UpdateAuto", "AutostartSet", "Pins", "StartPins", "NoteText", "WeatherCity", "Language", "Monitor", "Profiles", "Profile", "NotifyApps", "HideWindowsTaskbar", "WinKeyOpensStart", "Holdings", "Alarms", "Stickers", "Money"];
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "PascalCase", default)]
@@ -51,8 +51,9 @@ pub struct Cfg {
     pub pins: Vec<Pin>, pub hide_windows_taskbar: bool, pub icon_size: f64, pub magnification: f64, pub wave_strength: f64,
     pub theme: Option<String>, pub accent: Option<String>,
     pub show_search: bool, pub show_network: bool, pub show_volume: bool, pub show_battery: bool, pub show_clock: bool, pub show_date: bool, pub show_seconds: bool, pub show_previews: bool,
-    pub autostart_set: bool, pub theme_anim: bool, pub liquid: bool, pub toast_x: f64, pub toast_y: f64, pub dock_x: f64, pub profiles: Vec<Profile>, pub profile: Option<String>,
+    pub autostart_set: bool, pub theme_anim: bool, pub liquid: bool, pub snow: bool, pub pet_rabbit: bool, pub pet_panda: bool, pub pet_capy: bool, pub pet_size: f64, pub toast_x: f64, pub toast_y: f64, pub dock_x: f64, pub profiles: Vec<Profile>, pub profile: Option<String>,
     pub shelf: Vec<String>, pub show_shelf: bool, pub isl_files: bool, pub quiet_windows: bool, pub update_auto: bool, pub island: bool, pub isl_music: bool, pub isl_lyrics: bool, pub isl_sys: bool, pub isl_ai: bool, pub isl_notif: bool, pub isl_x: f64, pub isl_size: f64, pub theme_mode: String, pub day_themes: Vec<String>, pub show_mic: bool,
+    pub crypto: Vec<String>, pub stocks: Vec<String>, pub currencies: Vec<String>, #[serde(skip_serializing_if = "Option::is_none")] pub money: Option<String>, pub holdings: Vec<crate::market::Hold>, pub alarms: Vec<crate::market::Alarm>, pub stickers: Vec<crate::stick::Sticker>,
     #[serde(flatten)] pub extra: serde_json::Map<String, serde_json::Value>,
 }
 impl Default for Cfg {
@@ -63,12 +64,13 @@ impl Default for Cfg {
             launch_animation: true, window_animations: true, corner_radius: 18.0, show_tray: true, weather_city: Some("".into()), note_text: Some("".into()), monitor: None,
             pins: vec![], hide_windows_taskbar: false, icon_size: 40.0, magnification: 1.25, wave_strength: 1.0, theme: Some("Grafit".into()), accent: None,
             show_search: true, show_network: true, show_volume: true, show_battery: true, show_clock: true, show_date: true, show_seconds: false, show_previews: true,
-            autostart_set: false, theme_anim: true, liquid: true, toast_x: 1.0, toast_y: 1.0, dock_x: 0.5, profiles: vec![], profile: None, shelf: vec![], show_shelf: true, isl_files: true, quiet_windows: true, update_auto: true, island: true, isl_music: true, isl_lyrics: true, isl_sys: true, isl_ai: true, isl_notif: false, isl_x: 0.5, isl_size: 100.0, theme_mode: "manual".into(), day_themes: DAY.iter().map(|s| s.to_string()).collect(), show_mic: true, extra: Default::default(),
+            autostart_set: false, theme_anim: true, liquid: true, snow: false, pet_rabbit: false, pet_panda: false, pet_capy: false, pet_size: 100.0, toast_x: 1.0, toast_y: 1.0, dock_x: 0.5, profiles: vec![], profile: None, shelf: vec![], show_shelf: true, isl_files: true, quiet_windows: true, update_auto: true, island: true, isl_music: true, isl_lyrics: true, isl_sys: true, isl_ai: true, isl_notif: false, isl_x: 0.5, isl_size: 100.0, theme_mode: "manual".into(), day_themes: DAY.iter().map(|s| s.to_string()).collect(), show_mic: true,
+            crypto: ["BTC", "ETH", "SOL"].map(String::from).into(), stocks: ["AAPL", "TSLA", "NVDA", "RBLX"].map(String::from).into(), currencies: ["USD", "EUR", "GBP"].map(String::from).into(), money: None, holdings: vec![], alarms: vec![], stickers: vec![], extra: Default::default(),
         }
     }
 }
 pub struct WInfo { pub ty: &'static str, pub glyph: &'static str, pub title: &'static str, pub sub: &'static str, pub w: f32, pub on: bool }
-pub static WIDGETS: [WInfo; 10] = [
+pub static WIDGETS: [WInfo; 21] = [
     WInfo { ty: "media", glyph: "\u{E8D6}", title: "w.musicFull", sub: "w.musicSub", w: 268.0, on: true },
     WInfo { ty: "clock", glyph: "\u{E823}", title: "w.clock", sub: "w.clockSub", w: 156.0, on: false },
     WInfo { ty: "weather", glyph: "\u{E9CA}", title: "w.weather", sub: "w.weatherSub", w: 164.0, on: false },
@@ -79,9 +81,22 @@ pub static WIDGETS: [WInfo; 10] = [
     WInfo { ty: "sysmon", glyph: "\u{E9D9}", title: "w.sysmon", sub: "w.sysmonSub", w: 156.0, on: false },
     WInfo { ty: "ai", glyph: "\u{E99A}", title: "w.ai", sub: "w.aiSub", w: 168.0, on: false },
     WInfo { ty: "devs", glyph: "\u{E83F}", title: "w.devs", sub: "w.devsSub", w: 82.0, on: false },
+    WInfo { ty: "crypto", glyph: "\u{E825}", title: "w.crypto", sub: "w.cryptoSub", w: 178.0, on: false },
+    WInfo { ty: "stocks", glyph: "\u{E9D2}", title: "w.stocks", sub: "w.stocksSub", w: 178.0, on: false },
+    WInfo { ty: "ticker", glyph: "\u{E7F4}", title: "w.ticker", sub: "w.tickerSub", w: 300.0, on: false },
+    WInfo { ty: "fx", glyph: "\u{E8AB}", title: "w.fx", sub: "w.fxSub", w: 62.0, on: false },
+    WInfo { ty: "folio", glyph: "\u{E8C7}", title: "w.folio", sub: "w.folioSub", w: 190.0, on: false },
+    WInfo { ty: "alarm", glyph: "\u{EA8F}", title: "w.alarm", sub: "w.alarmSub", w: 176.0, on: false },
+    WInfo { ty: "fear", glyph: "\u{EB05}", title: "w.fear", sub: "w.fearSub", w: 152.0, on: false },
+    WInfo { ty: "metals", glyph: "\u{E734}", title: "w.metals", sub: "w.metalsSub", w: 206.0, on: false },
+    WInfo { ty: "disk", glyph: "\u{EDA2}", title: "w.disk", sub: "w.diskSub", w: 112.0, on: false },
+    WInfo { ty: "speed", glyph: "\u{EC4A}", title: "w.speed", sub: "w.speedSub", w: 156.0, on: false },
+    WInfo { ty: "stickers", glyph: "\u{E76E}", title: "w.stickers", sub: "w.stickersSub", w: 128.0, on: false },
 ];
 /// What can be switched on each widget: type, key, text, default.
-pub static WOPTS: [(&str, &str, &str, bool); 27] = [
+pub static WOPTS: [(&str, &str, &str, bool); 41] = [
+    ("crypto", "rotate", "o.rotate", true), ("stocks", "rotate", "o.rotate", true), ("folio", "hide", "o.hide", false), ("stickers", "top", "o.onTop", false), ("stickers", "outline", "o.outline", true),
+    ("crypto", "bounce", "o.bounce", false), ("stocks", "bounce", "o.bounce", false), ("fx", "bounce", "o.bounce", false), ("folio", "bounce", "o.bounce", false), ("alarm", "bounce", "o.bounce", false), ("fear", "bounce", "o.bounce", false), ("metals", "bounce", "o.bounce", false), ("disk", "bounce", "o.bounce", false), ("speed", "bounce", "o.bounce", false),
     ("media", "lyrics", "o.lyrics", true), ("devs", "bounce", "o.bounce", false),
     ("media", "volume", "o.volume", true), ("media", "buttons", "o.buttons", true), ("media", "progress", "o.progress", true), ("media", "bounce", "o.bounce", true),
     ("clock", "analog", "o.analog", true), ("clock", "date", "s.date", true), ("clock", "bounce", "o.bounce", false),
@@ -101,6 +116,7 @@ pub fn wwidth(ty: &str) -> f32 {
     let w = winfo(ty).w; let o = |k| wopt(ty, k);
     match ty {
         "media" => w + if o("volume") { 28.0 } else { 0.0 } - if o("buttons") { 0.0 } else { 58.0 }, "clock" => if o("analog") { w } else { w - 40.0 }, "sysmon" => if o("cpu") && o("ram") { w } else { w / 2.0 },
+        "fx" => w * (cfg().currencies.iter().filter(|c| **c != crate::market::base()).count().clamp(1, 4) as f32).max(if cfg().currencies.is_empty() { 2.6 } else { 1.2 }), "disk" => w * crate::extras::disk_n() as f32,
         "devs" => w * DEVN.with(|d| d.get()).clamp(1, 4) as f32,
         "ai" => { let one = if o("limits") { w + 34.0 } else if o("tokens") { w } else { w - 34.0 }; if o("claude") && o("codex") { one * 2.0 } else { one } } _ => w,
     }

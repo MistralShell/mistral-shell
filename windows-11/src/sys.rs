@@ -84,6 +84,21 @@ pub fn decode(bytes: &[u8], max: u32) -> Option<Raw> {
     }
 }
 
+/// Raw pixels of each frame of an animation: number, width, height, premultiplied BGRA.
+pub fn each_frame(bytes: &[u8], max: usize, mut f: impl FnMut(usize, usize, usize, &[u8])) -> Option<()> {
+    unsafe {
+        let w: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?; let s = w.CreateStream().ok()?; s.InitializeFromMemory(bytes).ok()?;
+        let d = w.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand).ok()?; let n = d.GetFrameCount().ok()? as usize;
+        for i in 0..n.min(max) { let fr = d.GetFrame(i as u32).ok()?; let (mut a, mut b) = (0, 0); fr.GetSize(&mut a, &mut b).ok()?; if a == 0 || b == 0 || a as u64 * b as u64 > 16_000_000 { return None; } let cv = w.CreateFormatConverter().ok()?; cv.Initialize(&fr, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).ok()?; let mut px = vec![0u8; (a * b * 4) as usize]; cv.CopyPixels(std::ptr::null(), a * 4, &mut px).ok()?; f(i, a as usize, b as usize, &px); }
+        Some(())
+    }
+}
+/// The Windows "open file" window for pictures. Call on a thread of its own.
+pub fn pick_picture() -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, FileOpenDialog, IFileOpenDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, SIGDN_FILESYSPATH};
+    unsafe { let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?; let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("GIF, PNG, JPG, WEBP"), pszSpec: w!("*.gif;*.png;*.jpg;*.jpeg;*.webp") }]); let _ = d.SetOptions(d.GetOptions().ok()? | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM); d.Show(None).ok()?; take(d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?).map(std::path::PathBuf::from) }
+}
+
 // ---- icons are loaded on worker threads and pop in when ready
 type Job = (String, i32);
 thread_local! { static ICONS: RefCell<HashMap<Job, Option<Pic>>> = RefCell::new(HashMap::new()); }

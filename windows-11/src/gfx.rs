@@ -186,7 +186,7 @@ pub const CLS: PCWSTR = w!("MistralShellWindow");
 pub struct Win {
     pub hwnd: HWND, pub x: i32, pub y: i32, pub w: i32, pub h: i32, pub scale: f32,
     swap: IDXGISwapChain1, tgt: RefCell<Option<ID2D1Bitmap1>>, _dt: DesktopWindowTarget, root: ContainerVisual, glass: SpriteVisual, content: SpriteVisual,
-    path: CompositionPathGeometry, rr: CompositionRoundedRectangleGeometry, clip: CompositionGeometricClip, clip_is_path: Cell<u8>, pub shown: Cell<bool>, rgn: Cell<[i32; 4]>,
+    path: CompositionPathGeometry, rr: CompositionRoundedRectangleGeometry, clip: CompositionGeometricClip, clip_is_path: Cell<u8>, pub shown: Cell<bool>, rgn: Cell<[i32; 4]>, rgx: RefCell<Vec<[i32; 4]>>,
 }
 pub struct WinOpts { pub activate: bool, pub topmost: bool, pub taskbar: bool, pub visual_top: bool }
 impl Default for WinOpts { fn default() -> Self { WinOpts { activate: false, topmost: true, taskbar: false, visual_top: true } } }
@@ -230,7 +230,7 @@ impl Win {
             let rr = gx.comp.CreateRoundedRectangleGeometry()?;
             let clip = gx.comp.CreateGeometricClip()?;
             glass.SetClip(&clip)?;
-            Ok(Win { hwnd, x, y, w, h, scale, swap, tgt: RefCell::new(None), _dt: dt, root, glass, content, path, rr, clip, clip_is_path: Cell::new(0), shown: Cell::new(false), rgn: Cell::new([-1; 4]) })
+            Ok(Win { hwnd, x, y, w, h, scale, swap, tgt: RefCell::new(None), _dt: dt, root, glass, content, path, rr, clip, clip_is_path: Cell::new(0), shown: Cell::new(false), rgx: RefCell::new(vec![]), rgn: Cell::new([-1; 4]) })
         }
     }
     pub fn dw(&self) -> f32 { self.w as f32 / self.scale }
@@ -274,13 +274,18 @@ impl Win {
         }
     }
     /// Only this part of the window reacts to the mouse (DIP); everything else is click-through.
-    pub fn hit_area(&self, r: Rc4) {
+    pub fn hit_area(&self, r: Rc4) { self.hit_areas(r, &[]); }
+    pub fn hit_areas(&self, r: Rc4, more: &[Rc4]) {
+        use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, RGN_OR};
         let s = self.scale;
-        let k = [((r.x * s) as i32 / 8) * 8 - 8, ((r.y * s) as i32 / 8) * 8 - 8, ((r.r() * s) as i32 / 8 + 2) * 8, ((r.b() * s) as i32 / 8 + 2) * 8];
-        if k == self.rgn.get() { return; }
+        let q = |r: Rc4| [((r.x * s) as i32 / 8) * 8 - 8, ((r.y * s) as i32 / 8) * 8 - 8, ((r.r() * s) as i32 / 8 + 2) * 8, ((r.b() * s) as i32 / 8 + 2) * 8];
+        let k = q(r); let x: Vec<[i32; 4]> = more.iter().map(|r| q(*r)).collect();
+        if k == self.rgn.get() && x == *self.rgx.borrow() { return; }
         self.rgn.set(k);
         unsafe {
-            let h = windows::Win32::Graphics::Gdi::CreateRectRgn(k[0], k[1], k[2], k[3]);
+            let h = CreateRectRgn(k[0], k[1], k[2], k[3]);
+            for e in &x { let o = CreateRectRgn(e[0], e[1], e[2], e[3]); CombineRgn(Some(h), Some(h), Some(o), RGN_OR); let _ = DeleteObject(o.into()); }
+            *self.rgx.borrow_mut() = x;
             let _ = windows::Win32::Graphics::Gdi::SetWindowRgn(self.hwnd, Some(h), false);
         }
     }

@@ -140,6 +140,7 @@ pub fn draw(ty: &str, c: &Cv, u: &mut Ui, r: Rc4, lv: &mut Live) {
                 else if tok { c.text(&short(v.tokens), rc(b.r() - 44.0, cy - 16.0, 40.0, 16.0), ts(12.0).semi().r(), t.text); c.text(crate::base::t("ai.tokens"), rc(b.r() - 48.0, cy - 1.0, 44.0, 14.0), ts(9.5).r(), t.sub); }
             }
         }
+        "crypto" | "stocks" | "ticker" | "fx" | "folio" | "alarm" | "fear" | "metals" => crate::market::draw(ty, c, u, r), "disk" => crate::extras::disk(c, u, r), "speed" => crate::extras::speed(c, u, r), "stickers" => crate::stick::draw(c, u, r),
         _ => {}
     }
 }

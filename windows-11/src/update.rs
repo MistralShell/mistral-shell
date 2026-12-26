@@ -25,10 +25,10 @@ pub fn check(quiet: bool) {
         let look = || -> Result<Up, String> {
             let (code, b) = crate::http::fetch("api.github.com", &format!("/repos/{r}/releases/latest"), 3_000_000, |_, _| {})?; if code == 404 { return Ok(Up::Latest); } if code != 200 { return Err(format!("status {code}")); }
             let j: serde_json::Value = serde_json::from_slice(&b).map_err(|e| e.to_string())?; let tag = j["tag_name"].as_str().unwrap_or(""); if num(tag) <= num(VER) { return Ok(Up::Latest); }
-            let f = j["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.to_lowercase().ends_with(".exe")))).ok_or("no exe in the release")?; let sha = f["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).ok_or("no checksum")?;
+            let f = j["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case("MistralShell.exe")))).ok_or("no exe in the release")?; let sha = f["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).ok_or("no checksum")?;
             Ok(Up::New { ver: tag.trim_start_matches(['v', 'V']).into(), notes: j["body"].as_str().unwrap_or("").chars().take(1500).collect(), url: f["browser_download_url"].as_str().ok_or("no link")?.into(), sha: sha.to_lowercase() })
         };
-        match look() { Ok(u) => { if let (Up::New { ver, .. }, true) = (&u, quiet) { let v = ver.clone(); on_ui(move |a| a.toast(None, "Mistral Shell", &t1("u.new", short(&v)), t("u.newSub"), "\u{E896}", Some(Box::new(|a| a.open_settings(Some(7)))))); } if !quiet || matches!(u, Up::New { .. }) { set(u); } } Err(e) => { log(&format!("update check: {e}")); if !quiet { set(Up::Fail("u.fail")); } } }
+        match look() { Ok(u) => { if let (Up::New { ver, .. }, true) = (&u, quiet) { let v = ver.clone(); on_ui(move |a| a.toast(None, "Mistral Shell", &t1("u.new", short(&v)), t("u.newSub"), "\u{E896}", Some(Box::new(|a| a.open_settings(Some(8)))))); } if !quiet || matches!(u, Up::New { .. }) { set(u); } } Err(e) => { log(&format!("update check: {e}")); if !quiet { set(Up::Fail("u.fail")); } } }
     });
 }
 /// Download, verify, put in place, start again.

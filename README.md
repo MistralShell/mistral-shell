@@ -10,7 +10,7 @@ a Control Center and widgets (weather, calendar, system stats and more).
 | | Windows 10 | Windows 11 |
 |---|---|---|
 | **Code** | this folder (`src-tauri/`, `ui/`) | [`windows-11/`](windows-11/) |
-| **Version** | 0.1 | 3.3 |
+| **Version** | 0.1 | 3.6 |
 | **Built with** | Tauri 2 + Leptos | native Rust, one small exe |
 | **Get it** | [build it yourself](#build-it-yourself) | [`MistralShell.exe`](windows-11/MistralShell.exe) |
 | **Details** | below | [windows-11/README.md](windows-11/README.md) |
@@ -50,7 +50,7 @@ No accounts, no tracking. The only internet requests are: the weather widget (ci
 
 ## Download
 Windows 10: installers will appear in [Releases](../../releases); until then, build it yourself (below).
-Windows 11: [`windows-11/MistralShell.exe`](windows-11/MistralShell.exe).
+Windows 11: `MistralShell.exe` from the [latest release](../../releases/latest) or [`windows-11/MistralShell.exe`](windows-11/MistralShell.exe).
 
 ## Build it yourself
 Requirements: [Rust](https://rustup.rs), Visual Studio Build Tools with "Desktop development with C++", and:

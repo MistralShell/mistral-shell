@@ -1,0 +1,23 @@
+name: Release (Windows 11)
+
+# A tag such as v3.6 publishes windows-11/MistralShell.exe, which the app downloads when it updates itself.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -E "^version = \"$v(\.0)?\"" windows-11/Cargo.toml
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" windows-11/MistralShell.exe --verify-tag --latest --title "Mistral Shell ${GITHUB_REF_NAME#v} (Windows 11)" --notes-file windows-11/RELEASE.md
