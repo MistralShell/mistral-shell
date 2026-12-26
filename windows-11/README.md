@@ -19,7 +19,12 @@ A glass dock and desktop shell for Windows 11, written in Rust. One small exe, n
 
 ## Run
 
-Start `MistralShell.exe`. The program is not signed, so Windows SmartScreen may warn on the first start.
+Start `MistralShell.exe`.
+
+**"Windows protected your PC"?** The program is not signed, so Windows SmartScreen warns about it. If you downloaded it from this repository, click **More info**, then **Run anyway**.
+
+**„System Windows ochronił ten komputer”?** Program nie ma podpisu cyfrowego, dlatego Windows ostrzega. Jeśli plik jest z tego repozytorium, kliknij **Więcej informacji**, a potem **Uruchom mimo to**.
+
 It hides the Windows taskbar while it runs and brings it back when it closes. It starts with Windows by default; this can be switched off in Settings > System.
 Settings and the error log are in `%APPDATA%\MistralShell`.
 
